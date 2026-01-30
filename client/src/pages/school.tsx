@@ -1,7 +1,7 @@
 import { useParams } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Share2, ShoppingCart, ArrowLeft, Download, Copy, Check } from "lucide-react";
+import { Share2, ShoppingCart, ArrowLeft, Download, Copy, Check, CheckCircle } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Link } from "wouter";
@@ -43,6 +43,7 @@ type MaterialList = {
   title: string | null;
   description: string | null;
   year: number;
+  isOfficial: boolean;
   items: MaterialItem[];
 };
 
@@ -196,7 +197,18 @@ export default function School() {
                 <CardHeader>
                   <div className="flex items-start justify-between">
                     <div>
-                      <CardTitle>{materialList.title || "Lista de Materiais"}</CardTitle>
+                      <div className="flex items-center gap-2 mb-1">
+                        <CardTitle>{materialList.title || "Lista de Materiais"}</CardTitle>
+                        {materialList.isOfficial && (
+                          <Badge 
+                            className="bg-green-600 hover:bg-green-700" 
+                            data-testid="badge-official-list"
+                          >
+                            <CheckCircle className="w-3 h-3 mr-1" />
+                            Lista Oficial
+                          </Badge>
+                        )}
+                      </div>
                       <CardDescription>
                         {materialList.description || `Ano letivo ${materialList.year}`}
                       </CardDescription>

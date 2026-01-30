@@ -57,6 +57,19 @@ The platform is designed to import school data from CSV files using `tsx server/
 - `GET /api/materials/:schoolId/:gradeId/:year/history` - Get version history
 - `GET /api/items/:id/substitutes` - Get substitute items based on category/rules
 
+### School Portal (B2B)
+- `/portal` - Protected area for schools to manage their lists
+- `GET /api/portal/school` - Get current user's school data
+- `GET /api/portal/lists` - Get school's material lists
+- `PATCH /api/portal/lists/:listId/official` - Toggle official status
+- Authentication via Replit Auth (Google, GitHub, email)
+- Users linked to schools via `school_users` table with roles (admin, editor, viewer)
+
+### Official Lists
+- Lists can be marked as "official" by school admins/editors
+- Badge "Lista Oficial" displayed on public school page
+- Only authenticated school users can mark lists as official
+
 ### Project Structure
 ```
 ├── client/           # React frontend application

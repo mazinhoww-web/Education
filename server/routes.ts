@@ -1,4 +1,4 @@
-import type { Express } from "express";
+import type { Express, RequestHandler } from "express";
 import type { Server } from "http";
 import { storage } from "./storage";
 import { z } from "zod";
@@ -12,12 +12,17 @@ import {
   insertShareEventSchema,
   insertInternalEventSchema,
   insertSubstitutionRuleSchema,
+  insertSchoolUserSchema,
 } from "@shared/schema";
+import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
+  
+  await setupAuth(app);
+  registerAuthRoutes(app);
   
   app.get("/api/schools", async (req, res) => {
     try {
@@ -387,6 +392,109 @@ export async function registerRoutes(
       }
       console.error("Error creating substitution rule:", error);
       res.status(500).json({ error: "Failed to create substitution rule" });
+    }
+  });
+
+  app.get("/api/portal/school", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub;
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const schoolUser = await storage.getSchoolUserByUserId(userId);
+      if (!schoolUser) {
+        return res.status(403).json({ error: "No school access", code: "NO_SCHOOL_ACCESS" });
+      }
+
+      const school = await storage.getSchoolById(schoolUser.schoolId);
+      if (!school) {
+        return res.status(404).json({ error: "School not found" });
+      }
+
+      res.json({ school, role: schoolUser.role });
+    } catch (error) {
+      console.error("Error fetching school portal:", error);
+      res.status(500).json({ error: "Failed to fetch school data" });
+    }
+  });
+
+  app.get("/api/portal/lists", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub;
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const schoolUser = await storage.getSchoolUserByUserId(userId);
+      if (!schoolUser) {
+        return res.status(403).json({ error: "No school access" });
+      }
+
+      const year = parseInt(req.query.year as string) || new Date().getFullYear();
+      const lists = await storage.getMaterialListsBySchool(schoolUser.schoolId, year);
+      res.json(lists);
+    } catch (error) {
+      console.error("Error fetching school lists:", error);
+      res.status(500).json({ error: "Failed to fetch school lists" });
+    }
+  });
+
+  app.patch("/api/portal/lists/:listId/official", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub;
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const schoolUser = await storage.getSchoolUserByUserId(userId);
+      if (!schoolUser || !["admin", "editor"].includes(schoolUser.role)) {
+        return res.status(403).json({ error: "Insufficient permissions" });
+      }
+
+      const listId = parseInt(req.params.listId);
+      if (isNaN(listId)) {
+        return res.status(400).json({ error: "Invalid list ID" });
+      }
+
+      const list = await storage.getMaterialListById(listId);
+      if (!list || list.schoolId !== schoolUser.schoolId) {
+        return res.status(403).json({ error: "Access denied to this list" });
+      }
+
+      const { isOfficial } = req.body;
+      const updatedList = await storage.updateMaterialList(listId, { isOfficial: !!isOfficial });
+      res.json(updatedList);
+    } catch (error) {
+      console.error("Error updating list official status:", error);
+      res.status(500).json({ error: "Failed to update list" });
+    }
+  });
+
+  app.post("/api/portal/school-users", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub;
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const schoolUser = await storage.getSchoolUserByUserId(userId);
+      if (!schoolUser || schoolUser.role !== "admin") {
+        return res.status(403).json({ error: "Admin access required" });
+      }
+
+      const validatedData = insertSchoolUserSchema.parse({
+        ...req.body,
+        schoolId: schoolUser.schoolId,
+      });
+      const newUser = await storage.createSchoolUser(validatedData);
+      res.status(201).json(newUser);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: error.errors });
+      }
+      console.error("Error creating school user:", error);
+      res.status(500).json({ error: "Failed to create school user" });
     }
   });
 

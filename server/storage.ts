@@ -11,6 +11,7 @@ import {
   shareEvents,
   internalEvents,
   substitutionRules,
+  schoolUsers,
   type School,
   type InsertSchool,
   type Grade,
@@ -29,6 +30,8 @@ import {
   type InsertInternalEvent,
   type SubstitutionRule,
   type InsertSubstitutionRule,
+  type SchoolUser,
+  type InsertSchoolUser,
 } from "@shared/schema";
 
 const { Pool } = pg;
@@ -76,6 +79,11 @@ export interface IStorage {
   
   getSubstitutesForItem(itemId: number): Promise<MaterialItem[]>;
   createSubstitutionRule(rule: InsertSubstitutionRule): Promise<SubstitutionRule>;
+  
+  getSchoolUserByUserId(userId: string): Promise<SchoolUser | undefined>;
+  getSchoolUsersBySchool(schoolId: number): Promise<SchoolUser[]>;
+  createSchoolUser(user: InsertSchoolUser): Promise<SchoolUser>;
+  getMaterialListsBySchool(schoolId: number, year: number): Promise<MaterialList[]>;
   
   getMetrics(params: {
     schoolId?: number;
@@ -488,6 +496,40 @@ export class DbStorage implements IStorage {
   async createSubstitutionRule(rule: InsertSubstitutionRule): Promise<SubstitutionRule> {
     const result = await db.insert(substitutionRules).values(rule).returning();
     return result[0];
+  }
+
+  async getSchoolUserByUserId(userId: string): Promise<SchoolUser | undefined> {
+    const result = await db
+      .select()
+      .from(schoolUsers)
+      .where(and(eq(schoolUsers.userId, userId), eq(schoolUsers.isActive, true)))
+      .limit(1);
+    return result[0];
+  }
+
+  async getSchoolUsersBySchool(schoolId: number): Promise<SchoolUser[]> {
+    return await db
+      .select()
+      .from(schoolUsers)
+      .where(and(eq(schoolUsers.schoolId, schoolId), eq(schoolUsers.isActive, true)));
+  }
+
+  async createSchoolUser(user: InsertSchoolUser): Promise<SchoolUser> {
+    const result = await db.insert(schoolUsers).values(user).returning();
+    return result[0];
+  }
+
+  async getMaterialListsBySchool(schoolId: number, year: number): Promise<MaterialList[]> {
+    return await db
+      .select()
+      .from(materialLists)
+      .where(
+        and(
+          eq(materialLists.schoolId, schoolId),
+          eq(materialLists.year, year)
+        )
+      )
+      .orderBy(desc(materialLists.isActive), desc(materialLists.version));
   }
 
   async getMetrics(params: {

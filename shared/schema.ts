@@ -2,6 +2,8 @@ import { pgTable, text, serial, integer, timestamp, boolean, jsonb, decimal, var
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
+export * from "./models/auth";
+
 export const schools = pgTable("schools", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
@@ -77,6 +79,7 @@ export const materialLists = pgTable("material_lists", {
   title: text("title"),
   description: text("description"),
   isActive: boolean("is_active").notNull().default(true),
+  isOfficial: boolean("is_official").notNull().default(false),
   publishedAt: timestamp("published_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
@@ -233,3 +236,30 @@ export const insertSubstitutionRuleSchema = createInsertSchema(substitutionRules
 });
 export type InsertSubstitutionRule = z.infer<typeof insertSubstitutionRuleSchema>;
 export type SubstitutionRule = typeof substitutionRules.$inferSelect;
+
+export const schoolUserRoleEnum = ["admin", "editor", "viewer"] as const;
+export type SchoolUserRole = typeof schoolUserRoleEnum[number];
+
+export const schoolUsers = pgTable("school_users", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id", { length: 255 }).notNull(),
+  schoolId: integer("school_id").notNull().references(() => schools.id, { onDelete: "cascade" }),
+  role: varchar("role", { length: 50 }).notNull().default("viewer"),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  userIdx: index("school_users_user_idx").on(table.userId),
+  schoolIdx: index("school_users_school_idx").on(table.schoolId),
+  uniqueUserSchool: uniqueIndex("school_users_unique_user_school").on(table.userId, table.schoolId),
+}));
+
+export const insertSchoolUserSchema = createInsertSchema(schoolUsers).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+}).extend({
+  role: z.enum(schoolUserRoleEnum),
+});
+export type InsertSchoolUser = z.infer<typeof insertSchoolUserSchema>;
+export type SchoolUser = typeof schoolUsers.$inferSelect;

@@ -7,6 +7,7 @@ import Home from "@/pages/home";
 import School from "@/pages/school";
 import Admin from "@/pages/admin";
 import Metrics from "@/pages/metrics";
+import Portal from "@/pages/portal";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -16,6 +17,7 @@ function Router() {
       <Route path="/escola/:slug" component={School}/>
       <Route path="/admin" component={Admin}/>
       <Route path="/admin/metrics" component={Metrics}/>
+      <Route path="/portal" component={Portal}/>
       <Route component={NotFound} />
     </Switch>
   );
