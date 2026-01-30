@@ -295,32 +295,57 @@ export async function importSchoolsFromCSV(csvPath: string) {
 
     console.log(`Found ${records.length} schools in CSV`);
 
-    const schoolsToImport = records.map((record: any) => ({
-      name: record.name || record.nome || record.escola,
-      slug: slugify(record.name || record.nome || record.escola),
-      cep: (record.cep || record.zipcode || "").replace(/\D/g, ""),
-      address: record.address || record.endereco || "",
-      city: record.city || record.cidade || "",
-      state: (record.state || record.estado || "").toUpperCase().substring(0, 2),
-      region: record.region || record.regiao || "",
-      phone: record.phone || record.telefone || null,
-      email: record.email || null,
-      website: record.website || record.site || null,
-      isActive: true,
-    }));
+    const schoolsToImport = records
+      .map((record: any) => {
+        const name = record.name || record.nome || record.escola || "";
+        const cepRaw = record.cep || record.zipcode || "";
+        const cep = cepRaw.replace(/\D/g, "");
+        const state = (record.state || record.estado || record.uf || "").toUpperCase().substring(0, 2);
+        const city = record.city || record.cidade || record["município"] || record.municipio || "";
+        const address = record.address || record.endereco || record["endereço"] || "";
+        
+        if (!name || name.length < 3 || !cep || cep.length < 5 || !state || state.length !== 2) {
+          return null;
+        }
+        
+        return {
+          name: name.trim(),
+          slug: slugify(name),
+          cep: cep.length === 8 ? `${cep.slice(0, 5)}-${cep.slice(5)}` : cep,
+          address: address.trim(),
+          city: city.trim(),
+          state: state,
+          region: record.region || record.regiao || null,
+          phone: record.phone || record.telefone || null,
+          email: record.email || null,
+          website: record.website || record.site || null,
+          isActive: true,
+        };
+      })
+      .filter((s: any) => s !== null);
 
-    const batchSize = 100;
+    console.log(`Valid schools to import: ${schoolsToImport.length}`);
+
+    const batchSize = 500;
     let imported = 0;
+    let errors = 0;
 
     for (let i = 0; i < schoolsToImport.length; i += batchSize) {
       const batch = schoolsToImport.slice(i, i + batchSize);
-      await db.insert(schools).values(batch).onConflictDoNothing();
-      imported += batch.length;
-      console.log(`Imported ${imported}/${schoolsToImport.length} schools...`);
+      try {
+        await db.insert(schools).values(batch).onConflictDoNothing();
+        imported += batch.length;
+      } catch (err) {
+        errors += batch.length;
+        console.error(`Error in batch ${i}-${i + batchSize}:`, err);
+      }
+      if (imported % 5000 === 0 || i + batchSize >= schoolsToImport.length) {
+        console.log(`Imported ${imported}/${schoolsToImport.length} schools... (errors: ${errors})`);
+      }
     }
 
-    console.log(`✓ Successfully imported ${schoolsToImport.length} schools from CSV`);
-    return schoolsToImport.length;
+    console.log(`✓ Successfully imported ${imported} schools from CSV (${errors} errors)`);
+    return imported;
   } catch (error) {
     console.error("Error importing CSV:", error);
     throw error;
