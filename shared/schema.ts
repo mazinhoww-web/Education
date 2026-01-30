@@ -102,6 +102,7 @@ export const materialItems = pgTable("material_items", {
   materialListId: integer("material_list_id").notNull().references(() => materialLists.id, { onDelete: "cascade" }),
   categoryId: integer("category_id").references(() => materialCategories.id),
   name: text("name").notNull(),
+  brand: varchar("brand", { length: 100 }),
   description: text("description"),
   quantity: integer("quantity").notNull().default(1),
   unit: varchar("unit", { length: 50 }),
@@ -110,6 +111,8 @@ export const materialItems = pgTable("material_items", {
   affiliatePartner: varchar("affiliate_partner", { length: 100 }),
   order: integer("order").notNull().default(0),
   isOptional: boolean("is_optional").notNull().default(false),
+  isSubstitutable: boolean("is_substitutable").notNull().default(true),
+  isAvailable: boolean("is_available").notNull().default(true),
   metadata: jsonb("metadata"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
@@ -117,6 +120,7 @@ export const materialItems = pgTable("material_items", {
   listIdx: index("material_items_list_idx").on(table.materialListId),
   categoryIdx: index("material_items_category_idx").on(table.categoryId),
   orderIdx: index("material_items_order_idx").on(table.order),
+  availableIdx: index("material_items_available_idx").on(table.isAvailable),
 }));
 
 export const insertMaterialItemSchema = createInsertSchema(materialItems).omit({
@@ -176,3 +180,56 @@ export const insertShareEventSchema = createInsertSchema(shareEvents).omit({
 });
 export type InsertShareEvent = z.infer<typeof insertShareEventSchema>;
 export type ShareEvent = typeof shareEvents.$inferSelect;
+
+export const eventTypeEnum = ["search", "school_view", "buy_click", "share", "cart_add", "cart_remove", "checkout_start"] as const;
+export type EventType = typeof eventTypeEnum[number];
+
+export const internalEvents = pgTable("internal_events", {
+  id: serial("id").primaryKey(),
+  eventType: varchar("event_type", { length: 50 }).notNull(),
+  schoolId: integer("school_id").references(() => schools.id, { onDelete: "set null" }),
+  gradeId: integer("grade_id").references(() => grades.id, { onDelete: "set null" }),
+  materialItemId: integer("material_item_id").references(() => materialItems.id, { onDelete: "set null" }),
+  materialListId: integer("material_list_id").references(() => materialLists.id, { onDelete: "set null" }),
+  sessionId: varchar("session_id", { length: 255 }),
+  userId: varchar("user_id", { length: 255 }),
+  searchQuery: text("search_query"),
+  metadata: jsonb("metadata"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  eventTypeIdx: index("internal_events_type_idx").on(table.eventType),
+  schoolIdx: index("internal_events_school_idx").on(table.schoolId),
+  sessionIdx: index("internal_events_session_idx").on(table.sessionId),
+  dateIdx: index("internal_events_date_idx").on(table.createdAt),
+}));
+
+export const insertInternalEventSchema = createInsertSchema(internalEvents).omit({
+  id: true,
+  createdAt: true,
+}).extend({
+  eventType: z.enum(eventTypeEnum),
+});
+export type InsertInternalEvent = z.infer<typeof insertInternalEventSchema>;
+export type InternalEvent = typeof internalEvents.$inferSelect;
+
+export const substitutionRules = pgTable("substitution_rules", {
+  id: serial("id").primaryKey(),
+  materialItemId: integer("material_item_id").notNull().references(() => materialItems.id, { onDelete: "cascade" }),
+  categoryId: integer("category_id").notNull().references(() => materialCategories.id, { onDelete: "cascade" }),
+  priority: integer("priority").notNull().default(1),
+  allowBrandChange: boolean("allow_brand_change").notNull().default(true),
+  minPrice: decimal("min_price", { precision: 10, scale: 2 }),
+  maxPrice: decimal("max_price", { precision: 10, scale: 2 }),
+  requiredAttributes: jsonb("required_attributes"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  itemIdx: index("substitution_rules_item_idx").on(table.materialItemId),
+  categoryIdx: index("substitution_rules_category_idx").on(table.categoryId),
+}));
+
+export const insertSubstitutionRuleSchema = createInsertSchema(substitutionRules).omit({
+  id: true,
+  createdAt: true,
+});
+export type InsertSubstitutionRule = z.infer<typeof insertSubstitutionRuleSchema>;
+export type SubstitutionRule = typeof substitutionRules.$inferSelect;

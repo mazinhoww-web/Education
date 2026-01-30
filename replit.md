@@ -42,9 +42,20 @@ The platform is designed to import school data from CSV files using `tsx server/
 - **Schools**: Educational institutions with location data (CEP, address, city, state)
 - **Grades**: Education levels from Infantil through Ensino Médio
 - **Material Categories**: Organization for school supplies
-- **Material Lists**: Year-specific lists linking schools and grades
-- **Material Items**: Individual supplies with pricing and affiliate links
-- **Events**: Purchase and share tracking for analytics
+- **Material Lists**: Year-specific versioned lists linking schools and grades (supports version history)
+- **Material Items**: Individual supplies with pricing, affiliate links, and substitution support
+- **Internal Events**: Unified event tracking (search, school_view, buy_click, share, cart_add, cart_remove, checkout_start)
+- **Substitution Rules**: Rules for item substitution by category with price limits and brand constraints
+
+### Frontend Hooks
+- **useEventTracker**: Track user events (trackSearch, trackSchoolView, trackBuyClick, trackShare, trackCartAdd, trackCartRemove, trackCheckoutStart)
+- **useCart**: Shopping cart with localStorage persistence (add, remove, updateQuantity, clear, getCheckoutData)
+
+### API Endpoints
+- `POST /api/events/internal` - Track internal events with validated types
+- `POST /api/materials/:schoolId/:gradeId/:year/new-version` - Create new list version (clones items)
+- `GET /api/materials/:schoolId/:gradeId/:year/history` - Get version history
+- `GET /api/items/:id/substitutes` - Get substitute items based on category/rules
 
 ### Project Structure
 ```

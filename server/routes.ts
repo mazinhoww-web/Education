@@ -10,6 +10,8 @@ import {
   insertMaterialItemSchema,
   insertPurchaseEventSchema,
   insertShareEventSchema,
+  insertInternalEventSchema,
+  insertSubstitutionRuleSchema,
 } from "@shared/schema";
 
 export async function registerRoutes(
@@ -292,6 +294,99 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error fetching metrics:", error);
       res.status(500).json({ error: "Failed to fetch metrics" });
+    }
+  });
+
+  app.post("/api/events/internal", async (req, res) => {
+    try {
+      const validatedData = insertInternalEventSchema.parse(req.body);
+      const event = await storage.createInternalEvent(validatedData);
+      res.status(201).json(event);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: error.errors });
+      }
+      console.error("Error creating internal event:", error);
+      res.status(500).json({ error: "Failed to create internal event" });
+    }
+  });
+
+  app.get("/api/events/internal", async (req, res) => {
+    try {
+      const params = {
+        eventType: req.query.eventType as string | undefined,
+        sessionId: req.query.sessionId as string | undefined,
+        limit: req.query.limit ? parseInt(req.query.limit as string) : undefined,
+      };
+      const events = await storage.getInternalEvents(params);
+      res.json(events);
+    } catch (error) {
+      console.error("Error fetching internal events:", error);
+      res.status(500).json({ error: "Failed to fetch internal events" });
+    }
+  });
+
+  app.post("/api/materials/:schoolId/:gradeId/:year/new-version", async (req, res) => {
+    try {
+      const schoolId = parseInt(req.params.schoolId);
+      const gradeId = parseInt(req.params.gradeId);
+      const year = parseInt(req.params.year);
+
+      if (isNaN(schoolId) || isNaN(gradeId) || isNaN(year)) {
+        return res.status(400).json({ error: "Invalid parameters" });
+      }
+
+      const newList = await storage.createNewListVersion(schoolId, gradeId, year);
+      res.status(201).json(newList);
+    } catch (error) {
+      console.error("Error creating new list version:", error);
+      res.status(500).json({ error: "Failed to create new list version" });
+    }
+  });
+
+  app.get("/api/materials/:schoolId/:gradeId/:year/history", async (req, res) => {
+    try {
+      const schoolId = parseInt(req.params.schoolId);
+      const gradeId = parseInt(req.params.gradeId);
+      const year = parseInt(req.params.year);
+
+      if (isNaN(schoolId) || isNaN(gradeId) || isNaN(year)) {
+        return res.status(400).json({ error: "Invalid parameters" });
+      }
+
+      const history = await storage.getListVersionHistory(schoolId, gradeId, year);
+      res.json(history);
+    } catch (error) {
+      console.error("Error fetching list history:", error);
+      res.status(500).json({ error: "Failed to fetch list history" });
+    }
+  });
+
+  app.get("/api/items/:id/substitutes", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid item ID" });
+      }
+      const substitutes = await storage.getSubstitutesForItem(id);
+      res.json(substitutes);
+    } catch (error) {
+      console.error("Error fetching substitutes:", error);
+      res.status(500).json({ error: "Failed to fetch substitutes" });
+    }
+  });
+
+  app.post("/api/substitution-rules", async (req, res) => {
+    try {
+      const validatedData = insertSubstitutionRuleSchema.parse(req.body);
+      const rule = await storage.createSubstitutionRule(validatedData);
+      res.status(201).json(rule);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: error.errors });
+      }
+      console.error("Error creating substitution rule:", error);
+      res.status(500).json({ error: "Failed to create substitution rule" });
     }
   });
 

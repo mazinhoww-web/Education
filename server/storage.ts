@@ -9,6 +9,8 @@ import {
   materialItems,
   purchaseEvents,
   shareEvents,
+  internalEvents,
+  substitutionRules,
   type School,
   type InsertSchool,
   type Grade,
@@ -23,6 +25,10 @@ import {
   type InsertPurchaseEvent,
   type ShareEvent,
   type InsertShareEvent,
+  type InternalEvent,
+  type InsertInternalEvent,
+  type SubstitutionRule,
+  type InsertSubstitutionRule,
 } from "@shared/schema";
 
 const { Pool } = pg;
@@ -61,6 +67,15 @@ export interface IStorage {
   
   createPurchaseEvent(event: InsertPurchaseEvent): Promise<PurchaseEvent>;
   createShareEvent(event: InsertShareEvent): Promise<ShareEvent>;
+  
+  createInternalEvent(event: InsertInternalEvent): Promise<InternalEvent>;
+  getInternalEvents(params: { eventType?: string; sessionId?: string; limit?: number }): Promise<InternalEvent[]>;
+  
+  createNewListVersion(schoolId: number, gradeId: number, year: number): Promise<MaterialList>;
+  getListVersionHistory(schoolId: number, gradeId: number, year: number): Promise<MaterialList[]>;
+  
+  getSubstitutesForItem(itemId: number): Promise<MaterialItem[]>;
+  createSubstitutionRule(rule: InsertSubstitutionRule): Promise<SubstitutionRule>;
   
   getMetrics(params: {
     schoolId?: number;
@@ -288,6 +303,190 @@ export class DbStorage implements IStorage {
 
   async createShareEvent(event: InsertShareEvent): Promise<ShareEvent> {
     const result = await db.insert(shareEvents).values(event).returning();
+    return result[0];
+  }
+
+  async createInternalEvent(event: InsertInternalEvent): Promise<InternalEvent> {
+    const result = await db.insert(internalEvents).values(event).returning();
+    return result[0];
+  }
+
+  async getInternalEvents(params: { eventType?: string; sessionId?: string; limit?: number }): Promise<InternalEvent[]> {
+    const conditions = [];
+    if (params.eventType) {
+      conditions.push(eq(internalEvents.eventType, params.eventType));
+    }
+    if (params.sessionId) {
+      conditions.push(eq(internalEvents.sessionId, params.sessionId));
+    }
+    return await db
+      .select()
+      .from(internalEvents)
+      .where(conditions.length > 0 ? and(...conditions) : undefined)
+      .orderBy(desc(internalEvents.createdAt))
+      .limit(params.limit || 100);
+  }
+
+  async createNewListVersion(schoolId: number, gradeId: number, year: number): Promise<MaterialList> {
+    const existingLists = await db
+      .select()
+      .from(materialLists)
+      .where(
+        and(
+          eq(materialLists.schoolId, schoolId),
+          eq(materialLists.gradeId, gradeId),
+          eq(materialLists.year, year)
+        )
+      )
+      .orderBy(desc(materialLists.version));
+
+    const nextVersion = existingLists.length > 0 ? existingLists[0].version + 1 : 1;
+    const activeList = existingLists.find(l => l.isActive);
+
+    await db
+      .update(materialLists)
+      .set({ isActive: false, updatedAt: new Date() })
+      .where(
+        and(
+          eq(materialLists.schoolId, schoolId),
+          eq(materialLists.gradeId, gradeId),
+          eq(materialLists.year, year),
+          eq(materialLists.isActive, true)
+        )
+      );
+
+    const newListResult = await db
+      .insert(materialLists)
+      .values({
+        schoolId,
+        gradeId,
+        year,
+        version: nextVersion,
+        title: activeList?.title,
+        description: activeList?.description,
+        isActive: true,
+        publishedAt: new Date(),
+      })
+      .returning();
+
+    const newList = newListResult[0];
+
+    if (activeList) {
+      const existingItems = await db
+        .select()
+        .from(materialItems)
+        .where(eq(materialItems.materialListId, activeList.id));
+
+      if (existingItems.length > 0) {
+        await db.insert(materialItems).values(
+          existingItems.map(item => ({
+            materialListId: newList.id,
+            categoryId: item.categoryId,
+            name: item.name,
+            brand: item.brand,
+            description: item.description,
+            quantity: item.quantity,
+            unit: item.unit,
+            estimatedPrice: item.estimatedPrice,
+            affiliateLink: item.affiliateLink,
+            affiliatePartner: item.affiliatePartner,
+            order: item.order,
+            isOptional: item.isOptional,
+            isSubstitutable: item.isSubstitutable,
+            isAvailable: item.isAvailable,
+            metadata: item.metadata,
+          }))
+        );
+      }
+    }
+
+    return newList;
+  }
+
+  async getListVersionHistory(schoolId: number, gradeId: number, year: number): Promise<MaterialList[]> {
+    return await db
+      .select()
+      .from(materialLists)
+      .where(
+        and(
+          eq(materialLists.schoolId, schoolId),
+          eq(materialLists.gradeId, gradeId),
+          eq(materialLists.year, year)
+        )
+      )
+      .orderBy(desc(materialLists.version));
+  }
+
+  async getSubstitutesForItem(itemId: number): Promise<MaterialItem[]> {
+    const item = await db.select().from(materialItems).where(eq(materialItems.id, itemId)).limit(1);
+    if (!item[0] || !item[0].isSubstitutable) {
+      return [];
+    }
+
+    const rules = await db
+      .select()
+      .from(substitutionRules)
+      .where(eq(substitutionRules.materialItemId, itemId))
+      .orderBy(asc(substitutionRules.priority));
+
+    if (rules.length > 0) {
+      const allSubstitutes: MaterialItem[] = [];
+      
+      for (const rule of rules) {
+        const conditions = [
+          eq(materialItems.categoryId, rule.categoryId),
+          eq(materialItems.isAvailable, true),
+          sql`${materialItems.id} != ${itemId}`,
+        ];
+
+        if (rule.minPrice) {
+          conditions.push(sql`${materialItems.estimatedPrice} >= ${rule.minPrice}`);
+        }
+        if (rule.maxPrice) {
+          conditions.push(sql`${materialItems.estimatedPrice} <= ${rule.maxPrice}`);
+        }
+        if (!rule.allowBrandChange && item[0].brand) {
+          conditions.push(eq(materialItems.brand, item[0].brand));
+        }
+
+        const ruleSubstitutes = await db
+          .select()
+          .from(materialItems)
+          .where(and(...conditions))
+          .orderBy(asc(materialItems.estimatedPrice))
+          .limit(3);
+
+        allSubstitutes.push(...ruleSubstitutes);
+      }
+
+      const uniqueSubstitutes = allSubstitutes.filter(
+        (sub, idx, arr) => arr.findIndex(s => s.id === sub.id) === idx
+      );
+      return uniqueSubstitutes.slice(0, 5);
+    }
+
+    if (!item[0].categoryId) {
+      return [];
+    }
+
+    const substitutes = await db
+      .select()
+      .from(materialItems)
+      .where(
+        and(
+          eq(materialItems.categoryId, item[0].categoryId),
+          eq(materialItems.isAvailable, true),
+          sql`${materialItems.id} != ${itemId}`
+        )
+      )
+      .orderBy(asc(materialItems.estimatedPrice))
+      .limit(5);
+
+    return substitutes;
+  }
+
+  async createSubstitutionRule(rule: InsertSubstitutionRule): Promise<SubstitutionRule> {
+    const result = await db.insert(substitutionRules).values(rule).returning();
     return result[0];
   }
 
