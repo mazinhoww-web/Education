@@ -1,0 +1,299 @@
+import { useParams } from "wouter";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { Share2, ShoppingCart, ArrowLeft, Download, Copy, Check } from "lucide-react";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Link } from "wouter";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
+import { useToast } from "@/hooks/use-toast";
+
+type School = {
+  id: number;
+  name: string;
+  slug: string;
+  address: string;
+  city: string;
+  state: string;
+};
+
+type Grade = {
+  id: number;
+  name: string;
+  displayName: string;
+  educationLevel: string;
+};
+
+type MaterialItem = {
+  id: number;
+  name: string;
+  description: string | null;
+  quantity: number;
+  unit: string | null;
+  estimatedPrice: string | null;
+  affiliateLink: string | null;
+  isOptional: boolean;
+  categoryId: number | null;
+};
+
+type MaterialList = {
+  id: number;
+  title: string | null;
+  description: string | null;
+  year: number;
+  items: MaterialItem[];
+};
+
+export default function School() {
+  const { slug } = useParams();
+  const [selectedGrade, setSelectedGrade] = useState<string>("");
+  const [copied, setCopied] = useState(false);
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+
+  const { data: school } = useQuery<School>({
+    queryKey: ["school", slug],
+    queryFn: async () => {
+      const response = await fetch(`/api/schools/${slug}`);
+      if (!response.ok) throw new Error("School not found");
+      return response.json();
+    },
+  });
+
+  const { data: grades } = useQuery<Grade[]>({
+    queryKey: ["grades"],
+    queryFn: async () => {
+      const response = await fetch("/api/grades");
+      if (!response.ok) throw new Error("Failed to fetch grades");
+      return response.json();
+    },
+  });
+
+  const { data: materialList } = useQuery<MaterialList>({
+    queryKey: ["materials", school?.id, selectedGrade, new Date().getFullYear()],
+    queryFn: async () => {
+      if (!school || !selectedGrade) return null;
+      const response = await fetch(
+        `/api/materials/${school.id}/${selectedGrade}/${new Date().getFullYear()}`
+      );
+      if (!response.ok) {
+        if (response.status === 404) return null;
+        throw new Error("Failed to fetch material list");
+      }
+      return response.json();
+    },
+    enabled: !!school && !!selectedGrade,
+  });
+
+  const shareEventMutation = useMutation({
+    mutationFn: async (method: string) => {
+      const response = await fetch("/api/events/share", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          schoolId: school?.id,
+          gradeId: selectedGrade ? parseInt(selectedGrade) : null,
+          materialListId: materialList?.id,
+          shareMethod: method,
+        }),
+      });
+      if (!response.ok) throw new Error("Failed to record share event");
+      return response.json();
+    },
+  });
+
+  const purchaseEventMutation = useMutation({
+    mutationFn: async (item: MaterialItem) => {
+      const response = await fetch("/api/events/purchase", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          materialItemId: item.id,
+          schoolId: school?.id,
+          gradeId: selectedGrade ? parseInt(selectedGrade) : null,
+          itemName: item.name,
+          quantity: item.quantity,
+          price: item.estimatedPrice,
+        }),
+      });
+      if (!response.ok) throw new Error("Failed to record purchase event");
+      return response.json();
+    },
+  });
+
+  const handleShare = async () => {
+    const url = window.location.href;
+    await navigator.clipboard.writeText(url);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+    shareEventMutation.mutate("copy_link");
+    toast({
+      title: "Link copiado!",
+      description: "O link foi copiado para a área de transferência.",
+    });
+  };
+
+  const handlePurchaseClick = (item: MaterialItem) => {
+    purchaseEventMutation.mutate(item);
+    if (item.affiliateLink) {
+      window.open(item.affiliateLink, "_blank");
+    }
+  };
+
+  const totalEstimated = materialList?.items.reduce((sum, item) => {
+    const price = parseFloat(item.estimatedPrice || "0");
+    return sum + (price * item.quantity);
+  }, 0);
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-blue-50">
+      <div className="container mx-auto px-4 py-8">
+        <div className="mb-6">
+          <Link href="/">
+            <Button data-testid="button-back" variant="ghost" size="sm" className="mb-4">
+              <ArrowLeft className="w-4 h-4 mr-2" />
+              Voltar
+            </Button>
+          </Link>
+          
+          {school && (
+            <div className="mb-6">
+              <h1 className="text-3xl font-bold mb-2">{school.name}</h1>
+              <p className="text-muted-foreground">
+                {school.address}, {school.city} - {school.state}
+              </p>
+            </div>
+          )}
+        </div>
+
+        <div className="grid lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-2">
+            <Card className="mb-6">
+              <CardHeader>
+                <CardTitle>Selecione a série</CardTitle>
+                <CardDescription>Escolha a série para ver a lista de materiais</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Select value={selectedGrade} onValueChange={setSelectedGrade}>
+                  <SelectTrigger data-testid="select-grade">
+                    <SelectValue placeholder="Selecione a série" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {grades?.map((grade) => (
+                      <SelectItem key={grade.id} value={grade.id.toString()} data-testid={`option-grade-${grade.id}`}>
+                        {grade.displayName} - {grade.educationLevel}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </CardContent>
+            </Card>
+
+            {materialList ? (
+              <Card>
+                <CardHeader>
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <CardTitle>{materialList.title || "Lista de Materiais"}</CardTitle>
+                      <CardDescription>
+                        {materialList.description || `Ano letivo ${materialList.year}`}
+                      </CardDescription>
+                    </div>
+                    <Button data-testid="button-share" variant="outline" size="sm" onClick={handleShare}>
+                      {copied ? <Check className="w-4 h-4 mr-2" /> : <Copy className="w-4 h-4 mr-2" />}
+                      {copied ? "Copiado!" : "Compartilhar"}
+                    </Button>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-4">
+                    {materialList.items.map((item, index) => (
+                      <div key={item.id} data-testid={`item-${item.id}`}>
+                        {index > 0 && <Separator className="my-4" />}
+                        <div className="flex items-start justify-between gap-4">
+                          <div className="flex-1">
+                            <div className="flex items-center gap-2 mb-1">
+                              <h3 className="font-semibold">{item.name}</h3>
+                              {item.isOptional && (
+                                <Badge variant="outline" className="text-xs">Opcional</Badge>
+                              )}
+                            </div>
+                            {item.description && (
+                              <p className="text-sm text-muted-foreground mb-2">{item.description}</p>
+                            )}
+                            <div className="flex items-center gap-4 text-sm">
+                              <span className="text-muted-foreground">
+                                Quantidade: {item.quantity} {item.unit || "un"}
+                              </span>
+                              {item.estimatedPrice && (
+                                <span className="font-semibold text-primary">
+                                  R$ {parseFloat(item.estimatedPrice).toFixed(2)}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          {item.affiliateLink && (
+                            <Button
+                              data-testid={`button-buy-${item.id}`}
+                              size="sm"
+                              onClick={() => handlePurchaseClick(item)}
+                            >
+                              <ShoppingCart className="w-4 h-4 mr-2" />
+                              Comprar
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            ) : selectedGrade && (
+              <Card>
+                <CardContent className="py-12 text-center">
+                  <p className="text-muted-foreground">
+                    Não há lista de materiais cadastrada para esta série no momento.
+                  </p>
+                </CardContent>
+              </Card>
+            )}
+          </div>
+
+          <div>
+            {materialList && (
+              <Card className="sticky top-6">
+                <CardHeader>
+                  <CardTitle>Resumo</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="flex justify-between items-center">
+                    <span className="text-muted-foreground">Total de itens:</span>
+                    <span className="font-semibold">{materialList.items.length}</span>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-muted-foreground">Itens opcionais:</span>
+                    <span className="font-semibold">
+                      {materialList.items.filter(i => i.isOptional).length}
+                    </span>
+                  </div>
+                  <Separator />
+                  <div className="flex justify-between items-center">
+                    <span className="font-semibold">Valor estimado:</span>
+                    <span className="text-xl font-bold text-primary">
+                      R$ {totalEstimated?.toFixed(2)}
+                    </span>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    * Valores aproximados, podem variar conforme o fornecedor
+                  </p>
+                </CardContent>
+              </Card>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
