@@ -29,11 +29,12 @@ export async function registerRoutes(
 
   app.get("/api/schools/search", async (req, res) => {
     try {
-      const { cep } = req.query;
-      if (!cep || typeof cep !== "string") {
-        return res.status(400).json({ error: "CEP is required" });
+      const { q, cep } = req.query;
+      const query = (q || cep) as string;
+      if (!query || typeof query !== "string") {
+        return res.status(400).json({ error: "Query parameter (q or cep) is required" });
       }
-      const schools = await storage.searchSchoolsByCep(cep);
+      const schools = await storage.searchSchools(query);
       res.json(schools);
     } catch (error) {
       console.error("Error searching schools:", error);

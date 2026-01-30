@@ -22,6 +22,8 @@ export const schools = pgTable("schools", {
   cityIdx: index("schools_city_idx").on(table.city),
   stateIdx: index("schools_state_idx").on(table.state),
   regionIdx: index("schools_region_idx").on(table.region),
+  nameIdx: index("schools_name_idx").on(table.name),
+  schoolIdIdx: index("schools_id_active_idx").on(table.id, table.isActive),
 }));
 
 export const insertSchoolSchema = createInsertSchema(schools).omit({
@@ -83,6 +85,8 @@ export const materialLists = pgTable("material_lists", {
   yearIdx: index("material_lists_year_idx").on(table.year),
   activeIdx: index("material_lists_active_idx").on(table.isActive),
   uniqueVersionIdx: uniqueIndex("material_lists_unique_version_idx").on(table.schoolId, table.gradeId, table.year, table.version),
+  schoolIdIdx: index("material_lists_school_id_idx").on(table.schoolId),
+  schoolActiveYearIdx: index("material_lists_school_active_year_idx").on(table.schoolId, table.isActive, table.year),
 }));
 
 export const insertMaterialListSchema = createInsertSchema(materialLists).omit({

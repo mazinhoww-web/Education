@@ -1,6 +1,6 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
-import { eq, and, sql, desc, asc, like, inArray } from "drizzle-orm";
+import { eq, and, sql, desc, asc, like, or, ilike, isNotNull } from "drizzle-orm";
 import {
   schools,
   grades,
@@ -35,9 +35,10 @@ const db = drizzle(pool);
 
 export interface IStorage {
   getSchools(): Promise<School[]>;
+  getSchoolsWithLists(): Promise<School[]>;
   getSchoolById(id: number): Promise<School | undefined>;
   getSchoolBySlug(slug: string): Promise<School | undefined>;
-  searchSchoolsByCep(cep: string): Promise<School[]>;
+  searchSchools(query: string): Promise<School[]>;
   createSchool(school: InsertSchool): Promise<School>;
   updateSchool(id: number, school: Partial<InsertSchool>): Promise<School | undefined>;
   
@@ -79,6 +80,38 @@ export class DbStorage implements IStorage {
     return await db.select().from(schools).where(eq(schools.isActive, true));
   }
 
+  async getSchoolsWithLists(): Promise<School[]> {
+    const currentYear = new Date().getFullYear();
+    const result = await db
+      .selectDistinct({
+        id: schools.id,
+        name: schools.name,
+        slug: schools.slug,
+        cep: schools.cep,
+        address: schools.address,
+        city: schools.city,
+        state: schools.state,
+        region: schools.region,
+        phone: schools.phone,
+        email: schools.email,
+        website: schools.website,
+        isActive: schools.isActive,
+        createdAt: schools.createdAt,
+        updatedAt: schools.updatedAt,
+      })
+      .from(schools)
+      .innerJoin(
+        materialLists,
+        and(
+          eq(materialLists.schoolId, schools.id),
+          eq(materialLists.isActive, true),
+          eq(materialLists.year, currentYear)
+        )
+      )
+      .where(eq(schools.isActive, true));
+    return result;
+  }
+
   async getSchoolById(id: number): Promise<School | undefined> {
     const result = await db.select().from(schools).where(eq(schools.id, id)).limit(1);
     return result[0];
@@ -89,14 +122,60 @@ export class DbStorage implements IStorage {
     return result[0];
   }
 
-  async searchSchoolsByCep(cep: string): Promise<School[]> {
-    const cleanCep = cep.replace(/\D/g, "");
-    return await db.select().from(schools).where(
-      and(
-        like(schools.cep, `${cleanCep}%`),
-        eq(schools.isActive, true)
+  async searchSchools(query: string): Promise<School[]> {
+    const cleanQuery = query.trim();
+    if (!cleanQuery) return [];
+
+    const cleanCep = cleanQuery.replace(/\D/g, "");
+    const currentYear = new Date().getFullYear();
+
+    const conditions = [];
+    
+    if (cleanCep.length >= 5) {
+      conditions.push(like(schools.cep, `${cleanCep}%`));
+    }
+    
+    if (cleanQuery.length >= 2) {
+      conditions.push(ilike(schools.name, `%${cleanQuery}%`));
+    }
+
+    if (conditions.length === 0) return [];
+
+    const result = await db
+      .selectDistinct({
+        id: schools.id,
+        name: schools.name,
+        slug: schools.slug,
+        cep: schools.cep,
+        address: schools.address,
+        city: schools.city,
+        state: schools.state,
+        region: schools.region,
+        phone: schools.phone,
+        email: schools.email,
+        website: schools.website,
+        isActive: schools.isActive,
+        createdAt: schools.createdAt,
+        updatedAt: schools.updatedAt,
+      })
+      .from(schools)
+      .innerJoin(
+        materialLists,
+        and(
+          eq(materialLists.schoolId, schools.id),
+          eq(materialLists.isActive, true),
+          eq(materialLists.year, currentYear)
+        )
       )
-    );
+      .where(
+        and(
+          eq(schools.isActive, true),
+          or(...conditions)
+        )
+      )
+      .limit(50);
+
+    return result;
   }
 
   async createSchool(school: InsertSchool): Promise<School> {
