@@ -1,0 +1,96 @@
+# Lista Escolar - School Materials Platform
+
+## Overview
+
+Lista Escolar is a Brazilian school materials management platform that helps parents find and organize school supply lists by school and grade level. Users can search for schools by postal code (CEP), view material lists organized by grade, track prices, and access affiliate purchase links. The platform includes an admin interface for managing schools and materials, along with analytics for tracking purchases and shares.
+
+**Architecture Philosophy**: Built as a functional MVP with architecture prepared to evolve into a complete B2C/B2B/B2B2C educational demand intelligence and purchasing infrastructure platform.
+
+## User Preferences
+
+Preferred communication style: Simple, everyday language (Portuguese).
+
+## CSV Import
+
+The platform is designed to import school data from CSV files using `tsx server/seed.ts import path/to/schools.csv`. CSV columns can use English or Portuguese names (name/nome, city/cidade, etc). The seed script includes automatic slug generation, CEP cleaning, and batch importing with conflict handling.
+
+## System Architecture
+
+### Frontend Architecture
+- **Framework**: React 18 with TypeScript
+- **Routing**: Wouter (lightweight client-side router)
+- **State Management**: TanStack React Query for server state caching and synchronization
+- **UI Components**: shadcn/ui component library built on Radix UI primitives
+- **Styling**: Tailwind CSS v4 with custom CSS variables for theming
+- **Build Tool**: Vite with custom plugins for Replit integration
+
+### Backend Architecture
+- **Runtime**: Node.js with Express.js
+- **Language**: TypeScript with ESM modules
+- **API Design**: RESTful JSON API under `/api/*` routes
+- **Development Mode**: Vite middleware for HMR during development
+- **Production Mode**: Static file serving from built assets
+
+### Data Storage
+- **Database**: PostgreSQL
+- **ORM**: Drizzle ORM with type-safe schema definitions
+- **Schema Location**: `shared/schema.ts` (shared between client and server)
+- **Migrations**: Drizzle Kit for schema push (`npm run db:push`)
+- **Validation**: Zod schemas generated from Drizzle schema via drizzle-zod
+
+### Key Data Entities
+- **Schools**: Educational institutions with location data (CEP, address, city, state)
+- **Grades**: Education levels from Infantil through Ensino Médio
+- **Material Categories**: Organization for school supplies
+- **Material Lists**: Year-specific lists linking schools and grades
+- **Material Items**: Individual supplies with pricing and affiliate links
+- **Events**: Purchase and share tracking for analytics
+
+### Project Structure
+```
+├── client/           # React frontend application
+│   ├── src/
+│   │   ├── components/ui/  # shadcn/ui components
+│   │   ├── pages/          # Route components
+│   │   ├── hooks/          # Custom React hooks
+│   │   └── lib/            # Utilities and query client
+├── server/           # Express backend
+│   ├── index.ts      # Server entry point
+│   ├── routes.ts     # API route definitions
+│   ├── storage.ts    # Database access layer
+│   └── vite.ts       # Dev server integration
+├── shared/           # Shared code between client/server
+│   └── schema.ts     # Drizzle database schema
+└── migrations/       # Database migrations
+```
+
+### Build Process
+- Development: `npm run dev` runs Express with Vite middleware
+- Production build: Custom esbuild script bundles server, Vite builds client
+- Server bundles common dependencies for faster cold starts
+
+## External Dependencies
+
+### Database
+- **PostgreSQL**: Primary database accessed via `DATABASE_URL` environment variable
+- **connect-pg-simple**: Session storage for Express sessions
+
+### UI Framework
+- **Radix UI**: Accessible primitive components (dialogs, dropdowns, forms, etc.)
+- **Lucide React**: Icon library
+- **Embla Carousel**: Carousel functionality
+- **react-day-picker**: Date picker component
+- **cmdk**: Command palette component
+- **vaul**: Drawer component
+
+### Data Processing
+- **csv-parse**: CSV file parsing for data import
+- **date-fns**: Date manipulation utilities
+
+### Form Handling
+- **react-hook-form**: Form state management
+- **@hookform/resolvers**: Zod resolver for form validation
+
+### Development Tools
+- **Replit Vite plugins**: Development banner, cartographer, runtime error overlay
+- **Custom meta images plugin**: OpenGraph image URL management for deployments
