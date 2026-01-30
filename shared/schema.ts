@@ -1,18 +1,174 @@
-import { sql } from "drizzle-orm";
-import { pgTable, text, varchar } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, timestamp, boolean, jsonb, decimal, varchar, index, uniqueIndex } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
-export const users = pgTable("users", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  username: text("username").notNull().unique(),
-  password: text("password").notNull(),
+export const schools = pgTable("schools", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  slug: varchar("slug", { length: 255 }).notNull().unique(),
+  cep: varchar("cep", { length: 9 }).notNull(),
+  address: text("address").notNull(),
+  city: text("city").notNull(),
+  state: varchar("state", { length: 2 }).notNull(),
+  region: varchar("region", { length: 50 }),
+  phone: varchar("phone", { length: 20 }),
+  email: varchar("email", { length: 255 }),
+  website: text("website"),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  cepIdx: index("schools_cep_idx").on(table.cep),
+  cityIdx: index("schools_city_idx").on(table.city),
+  stateIdx: index("schools_state_idx").on(table.state),
+  regionIdx: index("schools_region_idx").on(table.region),
+}));
+
+export const insertSchoolSchema = createInsertSchema(schools).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+export type InsertSchool = z.infer<typeof insertSchoolSchema>;
+export type School = typeof schools.$inferSelect;
+
+export const grades = pgTable("grades", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  displayName: text("display_name").notNull(),
+  order: integer("order").notNull(),
+  educationLevel: varchar("education_level", { length: 50 }).notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  orderIdx: index("grades_order_idx").on(table.order),
+}));
+
+export const insertGradeSchema = createInsertSchema(grades).omit({
+  id: true,
+  createdAt: true,
+});
+export type InsertGrade = z.infer<typeof insertGradeSchema>;
+export type Grade = typeof grades.$inferSelect;
+
+export const materialCategories = pgTable("material_categories", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  displayName: text("display_name").notNull(),
+  icon: varchar("icon", { length: 50 }),
+  order: integer("order").notNull().default(0),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
-export const insertUserSchema = createInsertSchema(users).pick({
-  username: true,
-  password: true,
+export const insertMaterialCategorySchema = createInsertSchema(materialCategories).omit({
+  id: true,
+  createdAt: true,
 });
+export type InsertMaterialCategory = z.infer<typeof insertMaterialCategorySchema>;
+export type MaterialCategory = typeof materialCategories.$inferSelect;
 
-export type InsertUser = z.infer<typeof insertUserSchema>;
-export type User = typeof users.$inferSelect;
+export const materialLists = pgTable("material_lists", {
+  id: serial("id").primaryKey(),
+  schoolId: integer("school_id").notNull().references(() => schools.id, { onDelete: "cascade" }),
+  gradeId: integer("grade_id").notNull().references(() => grades.id, { onDelete: "cascade" }),
+  year: integer("year").notNull(),
+  version: integer("version").notNull().default(1),
+  title: text("title"),
+  description: text("description"),
+  isActive: boolean("is_active").notNull().default(true),
+  publishedAt: timestamp("published_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  schoolGradeIdx: index("material_lists_school_grade_idx").on(table.schoolId, table.gradeId),
+  yearIdx: index("material_lists_year_idx").on(table.year),
+  activeIdx: index("material_lists_active_idx").on(table.isActive),
+  uniqueVersionIdx: uniqueIndex("material_lists_unique_version_idx").on(table.schoolId, table.gradeId, table.year, table.version),
+}));
+
+export const insertMaterialListSchema = createInsertSchema(materialLists).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+export type InsertMaterialList = z.infer<typeof insertMaterialListSchema>;
+export type MaterialList = typeof materialLists.$inferSelect;
+
+export const materialItems = pgTable("material_items", {
+  id: serial("id").primaryKey(),
+  materialListId: integer("material_list_id").notNull().references(() => materialLists.id, { onDelete: "cascade" }),
+  categoryId: integer("category_id").references(() => materialCategories.id),
+  name: text("name").notNull(),
+  description: text("description"),
+  quantity: integer("quantity").notNull().default(1),
+  unit: varchar("unit", { length: 50 }),
+  estimatedPrice: decimal("estimated_price", { precision: 10, scale: 2 }),
+  affiliateLink: text("affiliate_link"),
+  affiliatePartner: varchar("affiliate_partner", { length: 100 }),
+  order: integer("order").notNull().default(0),
+  isOptional: boolean("is_optional").notNull().default(false),
+  metadata: jsonb("metadata"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  listIdx: index("material_items_list_idx").on(table.materialListId),
+  categoryIdx: index("material_items_category_idx").on(table.categoryId),
+  orderIdx: index("material_items_order_idx").on(table.order),
+}));
+
+export const insertMaterialItemSchema = createInsertSchema(materialItems).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+export type InsertMaterialItem = z.infer<typeof insertMaterialItemSchema>;
+export type MaterialItem = typeof materialItems.$inferSelect;
+
+export const purchaseEvents = pgTable("purchase_events", {
+  id: serial("id").primaryKey(),
+  materialItemId: integer("material_item_id").references(() => materialItems.id, { onDelete: "set null" }),
+  schoolId: integer("school_id").references(() => schools.id, { onDelete: "set null" }),
+  gradeId: integer("grade_id").references(() => grades.id, { onDelete: "set null" }),
+  itemName: text("item_name").notNull(),
+  quantity: integer("quantity").notNull().default(1),
+  price: decimal("price", { precision: 10, scale: 2 }),
+  affiliatePartner: varchar("affiliate_partner", { length: 100 }),
+  sessionId: varchar("session_id", { length: 255 }),
+  userId: varchar("user_id", { length: 255 }),
+  metadata: jsonb("metadata"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  schoolIdx: index("purchase_events_school_idx").on(table.schoolId),
+  gradeIdx: index("purchase_events_grade_idx").on(table.gradeId),
+  dateIdx: index("purchase_events_date_idx").on(table.createdAt),
+  itemIdx: index("purchase_events_item_idx").on(table.materialItemId),
+}));
+
+export const insertPurchaseEventSchema = createInsertSchema(purchaseEvents).omit({
+  id: true,
+  createdAt: true,
+});
+export type InsertPurchaseEvent = z.infer<typeof insertPurchaseEventSchema>;
+export type PurchaseEvent = typeof purchaseEvents.$inferSelect;
+
+export const shareEvents = pgTable("share_events", {
+  id: serial("id").primaryKey(),
+  schoolId: integer("school_id").references(() => schools.id, { onDelete: "set null" }),
+  gradeId: integer("grade_id").references(() => grades.id, { onDelete: "set null" }),
+  materialListId: integer("material_list_id").references(() => materialLists.id, { onDelete: "set null" }),
+  shareMethod: varchar("share_method", { length: 50 }).notNull(),
+  sessionId: varchar("session_id", { length: 255 }),
+  userId: varchar("user_id", { length: 255 }),
+  metadata: jsonb("metadata"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  schoolIdx: index("share_events_school_idx").on(table.schoolId),
+  dateIdx: index("share_events_date_idx").on(table.createdAt),
+  methodIdx: index("share_events_method_idx").on(table.shareMethod),
+}));
+
+export const insertShareEventSchema = createInsertSchema(shareEvents).omit({
+  id: true,
+  createdAt: true,
+});
+export type InsertShareEvent = z.infer<typeof insertShareEventSchema>;
+export type ShareEvent = typeof shareEvents.$inferSelect;
