@@ -8,6 +8,7 @@ import School from "@/pages/school";
 import Admin from "@/pages/admin";
 import Metrics from "@/pages/metrics";
 import Portal from "@/pages/portal";
+import BrandsDashboard from "@/pages/brands-dashboard";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -18,6 +19,7 @@ function Router() {
       <Route path="/admin" component={Admin}/>
       <Route path="/admin/metrics" component={Metrics}/>
       <Route path="/portal" component={Portal}/>
+      <Route path="/marcas" component={BrandsDashboard}/>
       <Route component={NotFound} />
     </Switch>
   );

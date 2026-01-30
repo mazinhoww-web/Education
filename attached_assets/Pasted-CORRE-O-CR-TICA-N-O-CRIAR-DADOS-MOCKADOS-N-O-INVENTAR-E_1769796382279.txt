@@ -1,0 +1,79 @@
+CORREÇÃO CRÍTICA. NÃO CRIAR DADOS MOCKADOS. NÃO INVENTAR ESCOLAS.
+
+O sistema está incorretamente exibindo apenas ~5 escolas mockadas.
+Isso é INACEITÁVEL.
+
+OBJETIVO OBRIGATÓRIO:
+- Carregar e exibir 100% das escolas reais já importadas no banco de dados
+- Remover COMPLETAMENTE qualquer uso de escolas mockadas, arrays hardcoded ou seeds fictícios
+- A UI deve refletir EXATAMENTE o que existe na tabela schools do PostgreSQL
+
+================================================
+PASSOS OBRIGATÓRIOS
+================================================
+
+1. REMOÇÃO DE MOCKS
+- Remover qualquer:
+  - Array hardcoded de escolas
+  - Seed automático com escolas fictícias
+  - Fallback que cria escolas quando a query retorna vazio
+- O sistema NÃO pode inventar escolas em nenhuma hipótese
+
+2. QUERY DIRETA NO BANCO
+- Todas as listagens de escolas devem:
+  - Consultar diretamente a tabela schools
+  - Usar Prisma (ou ORM equivalente)
+  - Retornar TODOS os registros que satisfaçam a query
+
+Exemplo esperado (conceitual):
+- Buscar escolas por CEP → SELECT * FROM schools WHERE ...
+- Buscar por nome → SELECT * FROM schools WHERE name ILIKE ...
+
+3. BUSCA POR CEP — COMPORTAMENTO CORRETO
+- Se houver escolas com CEP exato → retornar TODAS
+- Se não houver:
+  - Buscar por CEP similar (prefixo)
+- Se ainda assim não houver resultados:
+  - Mostrar mensagem clara na UI
+  - NÃO criar escolas fake
+  - NÃO usar fallback mockado
+
+4. VERIFICAÇÃO DE INTEGRIDADE
+- Criar uma verificação simples:
+  - Contar total de escolas no banco
+  - Logar esse número no servidor
+  - Garantir que a listagem pode renderizar dezenas / centenas de escolas
+
+5. UI
+- A lista de escolas deve:
+  - Renderizar dinamicamente (map sobre resultado da query)
+  - Suportar grande volume (scroll simples já basta)
+  - Nunca assumir um número fixo de escolas
+
+6. LISTAS MOCKADAS (IMPORTANTE)
+- LISTAS DE MATERIAIS PODEM SER MOCKADAS
+- ESCOLAS NUNCA PODEM SER MOCKADAS
+
+Se uma escola não tiver lista:
+- Mostrar lista mock genérica
+- MAS a escola deve ser REAL e vinda do banco
+
+================================================
+REGRA FINAL (NÃO NEGOCIÁVEL)
+================================================
+
+Se o banco retornar 200 escolas:
+- A UI deve ser capaz de mostrar 200 escolas
+
+Se retornar 1.200 escolas:
+- A UI deve mostrar 1.200 escolas
+
+Se retornar 0 escolas:
+- Mostrar estado vazio
+- NÃO inventar dados
+
+Implemente essa correção imediatamente.
+Depois disso, descreva exatamente:
+- Quantas escolas existem no banco
+- Quantas estão sendo retornadas pela query
+- Onde estavam os mocks que foram removidos

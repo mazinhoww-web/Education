@@ -498,5 +498,48 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/analytics/top-items-by-school", async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 20;
+      const data = await storage.getTopClickedItemsBySchool(limit);
+      res.json(data);
+    } catch (error) {
+      console.error("Error fetching top items by school:", error);
+      res.status(500).json({ error: "Failed to fetch data" });
+    }
+  });
+
+  app.get("/api/analytics/top-items-by-region", async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 20;
+      const data = await storage.getTopClickedItemsByRegion(limit);
+      res.json(data);
+    } catch (error) {
+      console.error("Error fetching top items by region:", error);
+      res.status(500).json({ error: "Failed to fetch data" });
+    }
+  });
+
+  app.get("/api/analytics/grade-engagement", async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 20;
+      const data = await storage.getGradeEngagement(limit);
+      res.json(data);
+    } catch (error) {
+      console.error("Error fetching grade engagement:", error);
+      res.status(500).json({ error: "Failed to fetch data" });
+    }
+  });
+
+  app.get("/api/brands/dashboard", async (req, res) => {
+    try {
+      const data = await storage.getBrandsDashboard();
+      res.json(data);
+    } catch (error) {
+      console.error("Error fetching brands dashboard:", error);
+      res.status(500).json({ error: "Failed to fetch dashboard data" });
+    }
+  });
+
   return httpServer;
 }

@@ -70,6 +70,19 @@ The platform is designed to import school data from CSV files using `tsx server/
 - Badge "Lista Oficial" displayed on public school page
 - Only authenticated school users can mark lists as official
 
+### Analytics & Aggregations
+- `GET /api/analytics/top-items-by-school` - Top clicked items aggregated by school
+- `GET /api/analytics/top-items-by-region` - Top clicked items aggregated by state/city
+- `GET /api/analytics/grade-engagement` - Engagement metrics by grade (total events, buy clicks, cart adds, shares)
+- `GET /api/brands/dashboard` - Aggregated demand dashboard for brands (no personal data)
+
+### Brands Dashboard (/marcas)
+- Public read-only dashboard showing aggregated demand intelligence
+- Total demand (buy clicks + cart adds)
+- Demand by state and education level
+- Top categories and most requested items
+- No personal data exposed - only aggregate metrics
+
 ### Project Structure
 ```
 ├── client/           # React frontend application

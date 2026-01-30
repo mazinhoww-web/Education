@@ -96,6 +96,38 @@ export interface IStorage {
     topItems: { itemName: string; count: number }[];
     purchasesBySchool: { schoolId: number; schoolName: string; count: number }[];
   }>;
+  
+  getTopClickedItemsBySchool(limit?: number): Promise<{
+    schoolId: number;
+    schoolName: string;
+    itemName: string;
+    clicks: number;
+  }[]>;
+  
+  getTopClickedItemsByRegion(limit?: number): Promise<{
+    state: string;
+    city: string;
+    itemName: string;
+    clicks: number;
+  }[]>;
+  
+  getGradeEngagement(limit?: number): Promise<{
+    gradeId: number;
+    gradeName: string;
+    educationLevel: string;
+    totalEvents: number;
+    buyClicks: number;
+    cartAdds: number;
+    shares: number;
+  }[]>;
+  
+  getBrandsDashboard(): Promise<{
+    totalDemand: number;
+    topCategories: { categoryName: string; demand: number }[];
+    demandByState: { state: string; demand: number }[];
+    demandByEducationLevel: { level: string; demand: number }[];
+    topItems: { itemName: string; brand: string | null; demand: number; avgPrice: string | null }[];
+  }>;
 }
 
 export class DbStorage implements IStorage {
@@ -605,6 +637,199 @@ export class DbStorage implements IStorage {
           schoolName: r.schoolName!,
           count: r.count,
         })),
+    };
+  }
+
+  async getTopClickedItemsBySchool(limit: number = 20): Promise<{
+    schoolId: number;
+    schoolName: string;
+    itemName: string;
+    clicks: number;
+  }[]> {
+    const result = await db
+      .select({
+        schoolId: schools.id,
+        schoolName: schools.name,
+        itemName: materialItems.name,
+        clicks: sql<number>`cast(count(*) as int)`,
+      })
+      .from(internalEvents)
+      .innerJoin(schools, eq(internalEvents.schoolId, schools.id))
+      .innerJoin(materialItems, eq(internalEvents.materialItemId, materialItems.id))
+      .where(eq(internalEvents.eventType, "buy_click"))
+      .groupBy(schools.id, schools.name, materialItems.name)
+      .orderBy(desc(sql`count(*)`))
+      .limit(limit);
+
+    return result.map(r => ({
+      schoolId: r.schoolId,
+      schoolName: r.schoolName,
+      itemName: r.itemName,
+      clicks: r.clicks,
+    }));
+  }
+
+  async getTopClickedItemsByRegion(limit: number = 20): Promise<{
+    state: string;
+    city: string;
+    itemName: string;
+    clicks: number;
+  }[]> {
+    const result = await db
+      .select({
+        state: schools.state,
+        city: schools.city,
+        itemName: materialItems.name,
+        clicks: sql<number>`cast(count(*) as int)`,
+      })
+      .from(internalEvents)
+      .innerJoin(schools, eq(internalEvents.schoolId, schools.id))
+      .innerJoin(materialItems, eq(internalEvents.materialItemId, materialItems.id))
+      .where(eq(internalEvents.eventType, "buy_click"))
+      .groupBy(schools.state, schools.city, materialItems.name)
+      .orderBy(desc(sql`count(*)`))
+      .limit(limit);
+
+    return result.map(r => ({
+      state: r.state,
+      city: r.city,
+      itemName: r.itemName,
+      clicks: r.clicks,
+    }));
+  }
+
+  async getGradeEngagement(limit: number = 20): Promise<{
+    gradeId: number;
+    gradeName: string;
+    educationLevel: string;
+    totalEvents: number;
+    buyClicks: number;
+    cartAdds: number;
+    shares: number;
+  }[]> {
+    const result = await db
+      .select({
+        gradeId: grades.id,
+        gradeName: grades.displayName,
+        educationLevel: grades.educationLevel,
+        totalEvents: sql<number>`cast(count(*) as int)`,
+        buyClicks: sql<number>`cast(sum(case when ${internalEvents.eventType} = 'buy_click' then 1 else 0 end) as int)`,
+        cartAdds: sql<number>`cast(sum(case when ${internalEvents.eventType} = 'cart_add' then 1 else 0 end) as int)`,
+        shares: sql<number>`cast(sum(case when ${internalEvents.eventType} = 'share' then 1 else 0 end) as int)`,
+      })
+      .from(internalEvents)
+      .innerJoin(grades, eq(internalEvents.gradeId, grades.id))
+      .groupBy(grades.id, grades.displayName, grades.educationLevel)
+      .orderBy(desc(sql`count(*)`))
+      .limit(limit);
+
+    return result.map(r => ({
+      gradeId: r.gradeId,
+      gradeName: r.gradeName,
+      educationLevel: r.educationLevel,
+      totalEvents: r.totalEvents,
+      buyClicks: r.buyClicks,
+      cartAdds: r.cartAdds,
+      shares: r.shares,
+    }));
+  }
+
+  async getBrandsDashboard(): Promise<{
+    totalDemand: number;
+    topCategories: { categoryName: string; demand: number }[];
+    demandByState: { state: string; demand: number }[];
+    demandByEducationLevel: { level: string; demand: number }[];
+    topItems: { itemName: string; brand: string | null; demand: number; avgPrice: string | null }[];
+  }> {
+    const totalDemandResult = await db
+      .select({ count: sql<number>`cast(count(*) as int)` })
+      .from(internalEvents)
+      .where(or(
+        eq(internalEvents.eventType, "buy_click"),
+        eq(internalEvents.eventType, "cart_add")
+      ));
+
+    const topCategoriesResult = await db
+      .select({
+        categoryName: materialCategories.displayName,
+        demand: sql<number>`cast(count(*) as int)`,
+      })
+      .from(internalEvents)
+      .innerJoin(materialItems, eq(internalEvents.materialItemId, materialItems.id))
+      .innerJoin(materialCategories, eq(materialItems.categoryId, materialCategories.id))
+      .where(or(
+        eq(internalEvents.eventType, "buy_click"),
+        eq(internalEvents.eventType, "cart_add")
+      ))
+      .groupBy(materialCategories.displayName)
+      .orderBy(desc(sql`count(*)`))
+      .limit(10);
+
+    const demandByStateResult = await db
+      .select({
+        state: schools.state,
+        demand: sql<number>`cast(count(*) as int)`,
+      })
+      .from(internalEvents)
+      .innerJoin(schools, eq(internalEvents.schoolId, schools.id))
+      .where(or(
+        eq(internalEvents.eventType, "buy_click"),
+        eq(internalEvents.eventType, "cart_add")
+      ))
+      .groupBy(schools.state)
+      .orderBy(desc(sql`count(*)`));
+
+    const demandByLevelResult = await db
+      .select({
+        level: grades.educationLevel,
+        demand: sql<number>`cast(count(*) as int)`,
+      })
+      .from(internalEvents)
+      .innerJoin(grades, eq(internalEvents.gradeId, grades.id))
+      .where(or(
+        eq(internalEvents.eventType, "buy_click"),
+        eq(internalEvents.eventType, "cart_add")
+      ))
+      .groupBy(grades.educationLevel)
+      .orderBy(desc(sql`count(*)`));
+
+    const topItemsResult = await db
+      .select({
+        itemName: materialItems.name,
+        brand: materialItems.brand,
+        demand: sql<number>`cast(count(*) as int)`,
+        avgPrice: sql<string>`round(avg(${materialItems.estimatedPrice}::numeric), 2)::text`,
+      })
+      .from(internalEvents)
+      .innerJoin(materialItems, eq(internalEvents.materialItemId, materialItems.id))
+      .where(or(
+        eq(internalEvents.eventType, "buy_click"),
+        eq(internalEvents.eventType, "cart_add")
+      ))
+      .groupBy(materialItems.name, materialItems.brand)
+      .orderBy(desc(sql`count(*)`))
+      .limit(20);
+
+    return {
+      totalDemand: totalDemandResult[0]?.count || 0,
+      topCategories: topCategoriesResult.map(r => ({
+        categoryName: r.categoryName,
+        demand: r.demand,
+      })),
+      demandByState: demandByStateResult.map(r => ({
+        state: r.state,
+        demand: r.demand,
+      })),
+      demandByEducationLevel: demandByLevelResult.map(r => ({
+        level: r.level,
+        demand: r.demand,
+      })),
+      topItems: topItemsResult.map(r => ({
+        itemName: r.itemName,
+        brand: r.brand,
+        demand: r.demand,
+        avgPrice: r.avgPrice,
+      })),
     };
   }
 }
