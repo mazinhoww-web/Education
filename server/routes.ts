@@ -158,7 +158,29 @@ export async function registerRoutes(
 
       const materialList = await storage.getMaterialList(schoolId, gradeId, year);
       if (!materialList) {
-        return res.status(404).json({ error: "Material list not found" });
+        const defaultItems = [
+          { id: -1, name: "Caderno brochura 96 folhas", description: "Capa dura, pautado", quantity: 2, unit: "un", estimatedPrice: "12.90", affiliateLink: null, isOptional: false, categoryId: null },
+          { id: -2, name: "Lápis grafite nº 2", description: "Pacote com 12 unidades", quantity: 1, unit: "pct", estimatedPrice: "8.50", affiliateLink: null, isOptional: false, categoryId: null },
+          { id: -3, name: "Borracha branca", description: null, quantity: 2, unit: "un", estimatedPrice: "2.00", affiliateLink: null, isOptional: false, categoryId: null },
+          { id: -4, name: "Apontador com depósito", description: null, quantity: 1, unit: "un", estimatedPrice: "3.50", affiliateLink: null, isOptional: false, categoryId: null },
+          { id: -5, name: "Caixa de lápis de cor 12 cores", description: null, quantity: 1, unit: "cx", estimatedPrice: "15.90", affiliateLink: null, isOptional: false, categoryId: null },
+          { id: -6, name: "Cola branca 90g", description: null, quantity: 2, unit: "un", estimatedPrice: "4.50", affiliateLink: null, isOptional: false, categoryId: null },
+          { id: -7, name: "Tesoura sem ponta", description: "Escolar, cabo ergonômico", quantity: 1, unit: "un", estimatedPrice: "8.00", affiliateLink: null, isOptional: false, categoryId: null },
+          { id: -8, name: "Régua 30cm", description: "Transparente", quantity: 1, unit: "un", estimatedPrice: "3.00", affiliateLink: null, isOptional: false, categoryId: null },
+        ];
+        return res.json({
+          id: 0,
+          schoolId,
+          gradeId,
+          year,
+          version: 1,
+          title: "Lista de Materiais Sugerida",
+          description: "Lista genérica de materiais escolares. A escola ainda não cadastrou uma lista específica.",
+          isActive: true,
+          isOfficial: false,
+          isMock: true,
+          items: defaultItems,
+        });
       }
       res.json(materialList);
     } catch (error) {

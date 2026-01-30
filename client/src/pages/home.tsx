@@ -88,6 +88,7 @@ export default function Home() {
 
         {isLoading && (
           <div className="text-center py-8">
+            <div className="inline-block w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin mb-2" />
             <p className="text-muted-foreground">Buscando escolas...</p>
           </div>
         )}
