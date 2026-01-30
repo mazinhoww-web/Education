@@ -60,7 +60,7 @@ export default function Home() {
             </h1>
           </div>
           <p className="text-xl text-muted-foreground max-w-2xl mx-auto">
-            Encontre listas de materiais escolares por escola e série. Busque, compare e compre com facilidade.
+            Digite o CEP e encontre a lista de materiais da sua escola em segundos.
           </p>
         </div>
 

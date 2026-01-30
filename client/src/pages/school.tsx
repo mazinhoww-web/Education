@@ -211,9 +211,15 @@ export default function School() {
                         {materialList.description || `Ano letivo ${materialList.year}`}
                       </CardDescription>
                     </div>
-                    <Button data-testid="button-share" variant="outline" size="sm" onClick={handleShare}>
+                    <Button 
+                      data-testid="button-share" 
+                      variant={copied ? "default" : "outline"} 
+                      size="sm" 
+                      onClick={handleShare}
+                      className={copied ? "bg-green-600 hover:bg-green-600 text-white" : ""}
+                    >
                       {copied ? <Check className="w-4 h-4 mr-2" /> : <Copy className="w-4 h-4 mr-2" />}
-                      {copied ? "Copiado!" : "Compartilhar"}
+                      {copied ? "Link copiado!" : "Compartilhar"}
                     </Button>
                   </div>
                 </CardHeader>
@@ -248,6 +254,7 @@ export default function School() {
                             <Button
                               data-testid={`button-buy-${item.id}`}
                               size="sm"
+                              className="bg-green-600 hover:bg-green-700 text-white shadow-md"
                               onClick={() => handlePurchaseClick(item)}
                             >
                               <ShoppingCart className="w-4 h-4 mr-2" />
