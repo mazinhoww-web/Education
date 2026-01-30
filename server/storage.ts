@@ -182,53 +182,53 @@ export class DbStorage implements IStorage {
     if (!cleanQuery) return [];
 
     const cleanCep = cleanQuery.replace(/\D/g, "");
-    const currentYear = new Date().getFullYear();
+    const isCepSearch = cleanCep.length >= 5;
 
     const conditions = [];
     
-    if (cleanCep.length >= 5) {
+    if (isCepSearch) {
       conditions.push(like(schools.cep, `${cleanCep}%`));
     }
     
-    if (cleanQuery.length >= 2) {
+    if (cleanQuery.length >= 2 && !isCepSearch) {
       conditions.push(ilike(schools.name, `%${cleanQuery}%`));
+      conditions.push(ilike(schools.city, `%${cleanQuery}%`));
     }
 
     if (conditions.length === 0) return [];
 
-    const result = await db
-      .selectDistinct({
-        id: schools.id,
-        name: schools.name,
-        slug: schools.slug,
-        cep: schools.cep,
-        address: schools.address,
-        city: schools.city,
-        state: schools.state,
-        region: schools.region,
-        phone: schools.phone,
-        email: schools.email,
-        website: schools.website,
-        isActive: schools.isActive,
-        createdAt: schools.createdAt,
-        updatedAt: schools.updatedAt,
-      })
-      .from(schools)
-      .innerJoin(
-        materialLists,
-        and(
-          eq(materialLists.schoolId, schools.id),
-          eq(materialLists.isActive, true),
-          eq(materialLists.year, currentYear)
+    if (isCepSearch) {
+      const cepPrefix = cleanCep.substring(0, 5);
+      const result = await db
+        .select()
+        .from(schools)
+        .where(
+          and(
+            eq(schools.isActive, true),
+            like(schools.cep, `${cepPrefix}%`)
+          )
         )
-      )
+        .orderBy(
+          sql`CASE WHEN ${schools.cep} LIKE ${cleanCep + '%'} THEN 0 ELSE 1 END`,
+          schools.state,
+          schools.city,
+          schools.name
+        )
+        .limit(100);
+      return result;
+    }
+
+    const result = await db
+      .select()
+      .from(schools)
       .where(
         and(
           eq(schools.isActive, true),
           or(...conditions)
         )
       )
-      .limit(50);
+      .orderBy(schools.state, schools.city, schools.name)
+      .limit(100);
 
     return result;
   }

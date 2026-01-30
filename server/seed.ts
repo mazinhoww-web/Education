@@ -356,13 +356,7 @@ async function main() {
   console.log("Starting seed process...");
 
   await seedGrades();
-  const gradesResult = await db.select().from(grades);
-  
   await seedCategories();
-  
-  const insertedSchools = await seedExampleSchools();
-  
-  await seedExampleMaterialLists(insertedSchools, gradesResult);
 
   console.log("\n✓ Seed completed successfully!");
   console.log("\nTo import schools from CSV, use:");
