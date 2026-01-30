@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Search, BookOpen, GraduationCap, TrendingUp } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Link } from "wouter";
+import { useEventTracker } from "@/hooks/use-event-tracker";
 
 type School = {
   id: number;
@@ -19,6 +20,8 @@ type School = {
 export default function Home() {
   const [cep, setCep] = useState("");
   const [searchCep, setSearchCep] = useState("");
+  const { trackSearch } = useEventTracker();
+  const lastTrackedSearch = useRef<string | null>(null);
 
   const { data: schools, isLoading } = useQuery<School[]>({
     queryKey: ["schools", "search", searchCep],
@@ -30,6 +33,13 @@ export default function Home() {
     },
     enabled: searchCep.length >= 5,
   });
+
+  useEffect(() => {
+    if (searchCep && schools && lastTrackedSearch.current !== searchCep) {
+      trackSearch(searchCep, { resultCount: schools.length });
+      lastTrackedSearch.current = searchCep;
+    }
+  }, [searchCep, schools, trackSearch]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();

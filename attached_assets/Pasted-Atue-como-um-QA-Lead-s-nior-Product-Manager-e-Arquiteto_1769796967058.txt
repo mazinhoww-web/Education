@@ -1,0 +1,138 @@
+Atue como um QA Lead sênior, Product Manager e Arquiteto de Software.
+
+Seu objetivo é AUDITAR COMPLETAMENTE o projeto atual, validando se todas as funcionalidades planejadas já foram corretamente implementadas, identificar gaps, problemas silenciosos e oportunidades claras de melhoria.
+
+⚠️ REGRA ABSOLUTA:
+- NÃO criar novas funcionalidades
+- NÃO refatorar código sem necessidade
+- NÃO inventar dados
+- APENAS testar, validar, auditar e relatar
+
+================================================
+1. CONTEXTO DO PRODUTO (ASSUMA COMO VERDADE)
+================================================
+
+O produto é uma plataforma web de listas de materiais escolares com:
+- B2C (pais)
+- B2B (escolas)
+- Admin global
+
+Já foram implementados:
+- Importação de 100% das escolas reais via CSV
+- Busca por CEP e nome
+- Página da escola
+- Séries globais
+- Listas de materiais (com fallback mock apenas para listas)
+- Links afiliados
+- Compartilhamento por slug público
+- Métricas internas
+- Carrinho lógico (B2C)
+- Marcação “Já tenho”
+- Agrupamento por categoria
+- Login de escolas (B2B)
+- Gestão de listas pela escola
+- Selo “Lista Oficial da Escola”
+
+================================================
+2. TESTES OBRIGATÓRIOS (EXECUTAR UM A UM)
+================================================
+
+### 2.1 Dados & Integridade
+- Verificar:
+  - Quantidade total de escolas no banco
+  - Se TODAS vêm do banco (nenhum mock)
+  - Se alguma tela depende de dados hardcoded
+- Validar:
+  - Comportamento quando o banco retorna 0 escolas
+  - Comportamento quando retorna dezenas ou centenas
+
+### 2.2 Busca & Navegação
+- Testar:
+  - Busca por CEP exato
+  - Busca por CEP similar
+  - Busca por nome
+- Validar:
+  - Ordenação correta
+  - Estados vazios
+  - Performance aceitável
+
+### 2.3 Fluxo B2C (Pai)
+- Testar ponta a ponta:
+  - CEP → Escola → Série → Lista
+- Validar:
+  - Carrinho persiste após refresh
+  - “Já tenho” funciona e persiste
+  - Agrupamento por categoria não quebra compra
+  - Compra individual e “Comprar tudo”
+  - Links afiliados abrem corretamente
+  - Link compartilhado funciona em aba anônima
+
+### 2.4 Fluxo B2B (Escola)
+- Testar:
+  - Login de SCHOOL_ADMIN
+  - Acesso restrito apenas à própria escola
+- Validar:
+  - Criar/editar lista
+  - Ativar/desativar lista
+  - Marcar lista como oficial
+  - Garantir apenas 1 lista oficial por série
+  - Preview da lista como pai
+
+### 2.5 Métricas
+- Verificar:
+  - Eventos sendo persistidos no banco
+  - Tipos:
+    - cep_search
+    - school_view
+    - list_view
+    - buy_click
+    - share_click
+- Validar:
+  - Se eventos são disparados nos momentos corretos
+  - Se não há duplicação excessiva
+
+================================================
+3. RELATÓRIO OBRIGATÓRIO (OUTPUT)
+================================================
+
+Ao final, gere um relatório estruturado contendo:
+
+### A. O que está 100% entregue e funcional
+- Listar por módulo (Dados, B2C, B2B, Admin)
+
+### B. O que está parcialmente entregue
+- Descrever exatamente:
+  - O que funciona
+  - O que falta
+  - Impacto real
+
+### C. O que NÃO foi entregue
+- Listar funcionalidades prometidas mas ausentes
+- Indicar se são críticas ou não
+
+### D. Riscos e problemas silenciosos
+- Bugs potenciais
+- Pontos de falha
+- Dívidas técnicas visíveis
+- Gargalos de performance
+
+### E. Melhorias recomendadas (SEM IMPLEMENTAR)
+- Melhorias de UX
+- Melhorias de clareza
+- Melhorias de robustez
+- Classificar cada melhoria como:
+  - Crítica
+  - Importante
+  - Opcional
+
+================================================
+4. CONCLUSÃO EXECUTIVA
+================================================
+
+Finalize com:
+- Avaliação objetiva do nível do produto:
+  - MVP
+  - MVP avançado
+  - Produto pronto para piloto
+  - Produto pronto para monetização
+- Lista de 3 prioridades absolutas antes de escalar

@@ -1,6 +1,6 @@
 import { useParams } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Share2, ShoppingCart, ArrowLeft, Download, Copy, Check, CheckCircle } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
+import { useEventTracker } from "@/hooks/use-event-tracker";
 
 type School = {
   id: number;
@@ -53,6 +54,9 @@ export default function School() {
   const [copied, setCopied] = useState(false);
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const { trackSchoolView, trackListView, trackBuyClick, trackShare } = useEventTracker();
+  const schoolViewTracked = useRef(false);
+  const listViewTracked = useRef<string | null>(null);
 
   const { data: school } = useQuery<School>({
     queryKey: ["school", slug],
@@ -88,48 +92,36 @@ export default function School() {
     enabled: !!school && !!selectedGrade,
   });
 
-  const shareEventMutation = useMutation({
-    mutationFn: async (method: string) => {
-      const response = await fetch("/api/events/share", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          schoolId: school?.id,
-          gradeId: selectedGrade ? parseInt(selectedGrade) : null,
-          materialListId: materialList?.id,
-          shareMethod: method,
-        }),
-      });
-      if (!response.ok) throw new Error("Failed to record share event");
-      return response.json();
-    },
-  });
+  useEffect(() => {
+    if (school && !schoolViewTracked.current) {
+      trackSchoolView(school.id);
+      schoolViewTracked.current = true;
+    }
+  }, [school, trackSchoolView]);
 
-  const purchaseEventMutation = useMutation({
-    mutationFn: async (item: MaterialItem) => {
-      const response = await fetch("/api/events/purchase", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          materialItemId: item.id,
-          schoolId: school?.id,
-          gradeId: selectedGrade ? parseInt(selectedGrade) : null,
-          itemName: item.name,
-          quantity: item.quantity,
-          price: item.estimatedPrice,
-        }),
+  useEffect(() => {
+    const listKey = `${school?.id}-${selectedGrade}`;
+    if (school && selectedGrade && materialList && listViewTracked.current !== listKey) {
+      trackListView({
+        schoolId: school.id,
+        gradeId: parseInt(selectedGrade),
+        materialListId: materialList.id > 0 ? materialList.id : undefined,
       });
-      if (!response.ok) throw new Error("Failed to record purchase event");
-      return response.json();
-    },
-  });
+      listViewTracked.current = listKey;
+    }
+  }, [school, selectedGrade, materialList, trackListView]);
 
   const handleShare = async () => {
     const url = window.location.href;
     await navigator.clipboard.writeText(url);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
-    shareEventMutation.mutate("copy_link");
+    trackShare({
+      schoolId: school?.id,
+      gradeId: selectedGrade ? parseInt(selectedGrade) : undefined,
+      materialListId: materialList?.id && materialList.id > 0 ? materialList.id : undefined,
+      shareMethod: "copy_link",
+    });
     toast({
       title: "Link copiado!",
       description: "O link foi copiado para a área de transferência.",
@@ -137,7 +129,13 @@ export default function School() {
   };
 
   const handlePurchaseClick = (item: MaterialItem) => {
-    purchaseEventMutation.mutate(item);
+    trackBuyClick({
+      schoolId: school?.id,
+      gradeId: selectedGrade ? parseInt(selectedGrade) : undefined,
+      materialItemId: item.id > 0 ? item.id : undefined,
+      materialListId: materialList?.id && materialList.id > 0 ? materialList.id : undefined,
+      metadata: { itemName: item.name, price: item.estimatedPrice },
+    });
     if (item.affiliateLink) {
       window.open(item.affiliateLink, "_blank");
     }

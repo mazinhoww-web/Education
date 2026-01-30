@@ -184,7 +184,7 @@ export const insertShareEventSchema = createInsertSchema(shareEvents).omit({
 export type InsertShareEvent = z.infer<typeof insertShareEventSchema>;
 export type ShareEvent = typeof shareEvents.$inferSelect;
 
-export const eventTypeEnum = ["search", "school_view", "buy_click", "share", "cart_add", "cart_remove", "checkout_start"] as const;
+export const eventTypeEnum = ["search", "school_view", "list_view", "buy_click", "share", "cart_add", "cart_remove", "checkout_start"] as const;
 export type EventType = typeof eventTypeEnum[number];
 
 export const internalEvents = pgTable("internal_events", {

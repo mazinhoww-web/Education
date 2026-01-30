@@ -13,7 +13,7 @@ function getOrCreateSessionId(): string {
 }
 
 interface TrackEventParams {
-  eventType: "search" | "school_view" | "buy_click" | "share" | "cart_add" | "cart_remove" | "checkout_start";
+  eventType: "search" | "school_view" | "list_view" | "buy_click" | "share" | "cart_add" | "cart_remove" | "checkout_start";
   schoolId?: number;
   gradeId?: number;
   materialItemId?: number;
@@ -62,6 +62,21 @@ export function useEventTracker() {
         schoolId,
         gradeId,
         metadata,
+      });
+    },
+    [mutation]
+  );
+
+  const trackListView = useCallback(
+    (params: {
+      schoolId: number;
+      gradeId: number;
+      materialListId?: number;
+      metadata?: Record<string, unknown>;
+    }) => {
+      mutation.mutate({
+        eventType: "list_view",
+        ...params,
       });
     },
     [mutation]
@@ -136,6 +151,7 @@ export function useEventTracker() {
     sessionId,
     trackSearch,
     trackSchoolView,
+    trackListView,
     trackBuyClick,
     trackShare,
     trackCartAdd,
