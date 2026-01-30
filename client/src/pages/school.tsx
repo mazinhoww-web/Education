@@ -1,7 +1,7 @@
 import { useParams } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect, useRef } from "react";
-import { Share2, ShoppingCart, ArrowLeft, Download, Copy, Check, CheckCircle } from "lucide-react";
+import { Share2, ShoppingCart, ArrowLeft, Download, Copy, Check, CheckCircle, Plus } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Link } from "wouter";
@@ -10,6 +10,8 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
 import { useEventTracker } from "@/hooks/use-event-tracker";
+import { useCart } from "@/hooks/use-cart";
+import { CartDrawer } from "@/components/cart-drawer";
 
 type School = {
   id: number;
@@ -54,7 +56,8 @@ export default function School() {
   const [copied, setCopied] = useState(false);
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const { trackSchoolView, trackListView, trackBuyClick, trackShare } = useEventTracker();
+  const { trackSchoolView, trackListView, trackBuyClick, trackShare, trackCartAdd } = useEventTracker();
+  const { addItem, isInCart } = useCart();
   const schoolViewTracked = useRef(false);
   const listViewTracked = useRef<string | null>(null);
 
@@ -139,6 +142,28 @@ export default function School() {
     if (item.affiliateLink) {
       window.open(item.affiliateLink, "_blank");
     }
+  };
+
+  const handleAddToCart = (item: MaterialItem) => {
+    const materialItem = {
+      ...item,
+      brand: null,
+      affiliatePartner: null,
+      metadata: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      order: 0,
+      substituteFor: null,
+      isAvailable: true,
+      isSubstitutable: false,
+      materialListId: materialList?.id || 0,
+    };
+    addItem(materialItem, school?.id, selectedGrade ? parseInt(selectedGrade) : undefined);
+    trackCartAdd(item.id, { itemName: item.name, price: item.estimatedPrice, schoolId: school?.id });
+    toast({
+      title: "Item adicionado!",
+      description: `${item.name} foi adicionado ao carrinho.`,
+    });
   };
 
   const totalEstimated = materialList?.items.reduce((sum, item) => {
@@ -250,17 +275,35 @@ export default function School() {
                               )}
                             </div>
                           </div>
-                          {item.affiliateLink && (
-                            <Button
-                              data-testid={`button-buy-${item.id}`}
-                              size="sm"
-                              className="bg-green-600 hover:bg-green-700 text-white shadow-md"
-                              onClick={() => handlePurchaseClick(item)}
-                            >
-                              <ShoppingCart className="w-4 h-4 mr-2" />
-                              Comprar
-                            </Button>
-                          )}
+                          <div className="flex flex-col gap-2">
+                            {isInCart(item.id) ? (
+                              <Badge variant="secondary" className="px-3 py-1.5">
+                                <Check className="w-3 h-3 mr-1" />
+                                No carrinho
+                              </Badge>
+                            ) : (
+                              <Button
+                                data-testid={`button-add-cart-${item.id}`}
+                                size="sm"
+                                variant="outline"
+                                onClick={() => handleAddToCart(item)}
+                              >
+                                <Plus className="w-4 h-4 mr-1" />
+                                Adicionar
+                              </Button>
+                            )}
+                            {item.affiliateLink && (
+                              <Button
+                                data-testid={`button-buy-${item.id}`}
+                                size="sm"
+                                className="bg-green-600 hover:bg-green-700 text-white shadow-md"
+                                onClick={() => handlePurchaseClick(item)}
+                              >
+                                <ShoppingCart className="w-4 h-4 mr-1" />
+                                Comprar
+                              </Button>
+                            )}
+                          </div>
                         </div>
                       </div>
                     ))}
@@ -311,6 +354,7 @@ export default function School() {
           </div>
         </div>
       </div>
+      <CartDrawer />
     </div>
   );
 }

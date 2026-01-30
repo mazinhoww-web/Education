@@ -175,6 +175,24 @@ export function useCart() {
     };
   }, [cart, totalItems, totalPrice]);
 
+  const getAffiliateLinks = useCallback(() => {
+    return cart.items
+      .filter((item) => item.affiliateLink)
+      .map((item) => ({
+        name: item.name,
+        link: item.affiliateLink!,
+      }));
+  }, [cart.items]);
+
+  const openAllLinks = useCallback(() => {
+    const links = getAffiliateLinks();
+    links.forEach((item, index) => {
+      setTimeout(() => {
+        window.open(item.link, "_blank");
+      }, index * 400);
+    });
+  }, [getAffiliateLinks]);
+
   return {
     cart,
     items: cart.items,
@@ -187,5 +205,7 @@ export function useCart() {
     totalItems,
     totalPrice,
     getCheckoutData,
+    getAffiliateLinks,
+    openAllLinks,
   };
 }
