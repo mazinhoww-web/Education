@@ -1,7 +1,7 @@
 import { useParams } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState, useEffect, useRef } from "react";
-import { Share2, ShoppingCart, ArrowLeft, Download, Copy, Check, CheckCircle, Plus } from "lucide-react";
+import { useState, useEffect, useRef, useMemo } from "react";
+import { Share2, ShoppingCart, ArrowLeft, Download, Copy, Check, CheckCircle, Plus, CheckSquare, Square } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Link } from "wouter";
@@ -11,6 +11,7 @@ import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
 import { useEventTracker } from "@/hooks/use-event-tracker";
 import { useCart } from "@/hooks/use-cart";
+import { useOwnedItems } from "@/hooks/use-owned-items";
 import { CartDrawer } from "@/components/cart-drawer";
 
 type School = {
@@ -48,6 +49,14 @@ type MaterialList = {
   year: number;
   isOfficial: boolean;
   items: MaterialItem[];
+};
+
+type Category = {
+  id: number;
+  name: string;
+  displayName: string;
+  icon: string | null;
+  order: number;
 };
 
 export default function School() {
@@ -94,6 +103,40 @@ export default function School() {
     },
     enabled: !!school && !!selectedGrade,
   });
+
+  const { data: categories } = useQuery<Category[]>({
+    queryKey: ["categories"],
+    queryFn: async () => {
+      const response = await fetch("/api/categories");
+      if (!response.ok) return [];
+      return response.json();
+    },
+  });
+
+  const gradeIdNum = selectedGrade ? parseInt(selectedGrade) : undefined;
+  const { toggleOwned, isOwned, ownedCount } = useOwnedItems(school?.id, gradeIdNum);
+
+  const groupedItems = useMemo(() => {
+    if (!materialList?.items) return [];
+    
+    const categoryMap = new Map<number | null, { category: Category | null; items: MaterialItem[] }>();
+    
+    for (const item of materialList.items) {
+      const catId = item.categoryId;
+      if (!categoryMap.has(catId)) {
+        const category = categories?.find(c => c.id === catId) || null;
+        categoryMap.set(catId, { category, items: [] });
+      }
+      categoryMap.get(catId)!.items.push(item);
+    }
+
+    return Array.from(categoryMap.values()).sort((a, b) => {
+      if (!a.category && !b.category) return 0;
+      if (!a.category) return 1;
+      if (!b.category) return -1;
+      return a.category.order - b.category.order;
+    });
+  }, [materialList?.items, categories]);
 
   useEffect(() => {
     if (school && !schoolViewTracked.current) {
@@ -249,61 +292,100 @@ export default function School() {
                   </div>
                 </CardHeader>
                 <CardContent>
-                  <div className="space-y-4">
-                    {materialList.items.map((item, index) => (
-                      <div key={item.id} data-testid={`item-${item.id}`}>
-                        {index > 0 && <Separator className="my-4" />}
-                        <div className="flex items-start justify-between gap-4">
-                          <div className="flex-1">
-                            <div className="flex items-center gap-2 mb-1">
-                              <h3 className="font-semibold">{item.name}</h3>
-                              {item.isOptional && (
-                                <Badge variant="outline" className="text-xs">Opcional</Badge>
-                              )}
-                            </div>
-                            {item.description && (
-                              <p className="text-sm text-muted-foreground mb-2">{item.description}</p>
-                            )}
-                            <div className="flex items-center gap-4 text-sm">
-                              <span className="text-muted-foreground">
-                                Quantidade: {item.quantity} {item.unit || "un"}
-                              </span>
-                              {item.estimatedPrice && (
-                                <span className="font-semibold text-primary">
-                                  R$ {parseFloat(item.estimatedPrice).toFixed(2)}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                          <div className="flex flex-col gap-2">
-                            {isInCart(item.id) ? (
-                              <Badge variant="secondary" className="px-3 py-1.5">
-                                <Check className="w-3 h-3 mr-1" />
-                                No carrinho
-                              </Badge>
-                            ) : (
-                              <Button
-                                data-testid={`button-add-cart-${item.id}`}
-                                size="sm"
-                                variant="outline"
-                                onClick={() => handleAddToCart(item)}
+                  <div className="space-y-6">
+                    {groupedItems.map((group, groupIndex) => (
+                      <div key={group.category?.id !== null && group.category?.id !== undefined ? `cat-${group.category.id}` : 'uncategorized'}>
+                        {groupIndex > 0 && <Separator className="my-6" />}
+                        <div className="mb-4">
+                          <h3 className="font-semibold text-lg text-primary">
+                            {group.category?.displayName || "Outros materiais"}
+                          </h3>
+                        </div>
+                        <div className="space-y-3">
+                          {group.items.map((item) => {
+                            const owned = isOwned(item.id);
+                            return (
+                              <div 
+                                key={item.id} 
+                                data-testid={`item-${item.id}`}
+                                className={`p-3 rounded-lg border ${owned ? 'bg-muted/50 opacity-60' : 'bg-white'}`}
                               >
-                                <Plus className="w-4 h-4 mr-1" />
-                                Adicionar
-                              </Button>
-                            )}
-                            {item.affiliateLink && (
-                              <Button
-                                data-testid={`button-buy-${item.id}`}
-                                size="sm"
-                                className="bg-green-600 hover:bg-green-700 text-white shadow-md"
-                                onClick={() => handlePurchaseClick(item)}
-                              >
-                                <ShoppingCart className="w-4 h-4 mr-1" />
-                                Comprar
-                              </Button>
-                            )}
-                          </div>
+                                <div className="flex items-start justify-between gap-4">
+                                  <div className="flex items-start gap-3 flex-1">
+                                    <button
+                                      onClick={() => toggleOwned(item.id)}
+                                      className="mt-0.5 text-muted-foreground hover:text-primary transition-colors"
+                                      data-testid={`button-owned-${item.id}`}
+                                      title={owned ? "Marcar como não tenho" : "Marcar como já tenho"}
+                                    >
+                                      {owned ? (
+                                        <CheckSquare className="w-5 h-5 text-green-600" />
+                                      ) : (
+                                        <Square className="w-5 h-5" />
+                                      )}
+                                    </button>
+                                    <div className="flex-1">
+                                      <div className="flex items-center gap-2 mb-1 flex-wrap">
+                                        <h4 className={`font-medium ${owned ? 'line-through' : ''}`}>{item.name}</h4>
+                                        {item.isOptional && (
+                                          <Badge variant="outline" className="text-xs">Opcional</Badge>
+                                        )}
+                                        {owned && (
+                                          <Badge variant="secondary" className="text-xs bg-green-100 text-green-700">
+                                            Já tenho
+                                          </Badge>
+                                        )}
+                                      </div>
+                                      {item.description && (
+                                        <p className="text-sm text-muted-foreground mb-1">{item.description}</p>
+                                      )}
+                                      <div className="flex items-center gap-4 text-sm">
+                                        <span className="text-muted-foreground">
+                                          Qtd: {item.quantity} {item.unit || "un"}
+                                        </span>
+                                        {item.estimatedPrice && (
+                                          <span className="font-semibold text-primary">
+                                            R$ {parseFloat(item.estimatedPrice).toFixed(2)}
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </div>
+                                  {!owned && (
+                                    <div className="flex flex-col gap-2">
+                                      {isInCart(item.id) ? (
+                                        <Badge variant="secondary" className="px-3 py-1.5">
+                                          <Check className="w-3 h-3 mr-1" />
+                                          No carrinho
+                                        </Badge>
+                                      ) : (
+                                        <Button
+                                          data-testid={`button-add-cart-${item.id}`}
+                                          size="sm"
+                                          variant="outline"
+                                          onClick={() => handleAddToCart(item)}
+                                        >
+                                          <Plus className="w-4 h-4 mr-1" />
+                                          Adicionar
+                                        </Button>
+                                      )}
+                                      {item.affiliateLink && (
+                                        <Button
+                                          data-testid={`button-buy-${item.id}`}
+                                          size="sm"
+                                          className="bg-green-600 hover:bg-green-700 text-white shadow-md"
+                                          onClick={() => handlePurchaseClick(item)}
+                                        >
+                                          <ShoppingCart className="w-4 h-4 mr-1" />
+                                          Comprar
+                                        </Button>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
                         </div>
                       </div>
                     ))}
@@ -333,16 +415,25 @@ export default function School() {
                     <span className="font-semibold">{materialList.items.length}</span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-muted-foreground">Itens opcionais:</span>
+                    <span className="text-muted-foreground">Itens que já tenho:</span>
+                    <span className="font-semibold text-green-600">
+                      {materialList.items.filter(i => isOwned(i.id)).length}
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-muted-foreground">Faltam comprar:</span>
                     <span className="font-semibold">
-                      {materialList.items.filter(i => i.isOptional).length}
+                      {materialList.items.filter(i => !isOwned(i.id)).length}
                     </span>
                   </div>
                   <Separator />
                   <div className="flex justify-between items-center">
-                    <span className="font-semibold">Valor estimado:</span>
+                    <span className="font-semibold">Valor restante:</span>
                     <span className="text-xl font-bold text-primary">
-                      R$ {totalEstimated?.toFixed(2)}
+                      R$ {materialList.items
+                        .filter(i => !isOwned(i.id))
+                        .reduce((sum, item) => sum + (parseFloat(item.estimatedPrice || "0") * item.quantity), 0)
+                        .toFixed(2)}
                     </span>
                   </div>
                   <p className="text-xs text-muted-foreground">
