@@ -50,41 +50,42 @@ export interface IStorage {
   searchSchools(query: string): Promise<School[]>;
   createSchool(school: InsertSchool): Promise<School>;
   updateSchool(id: number, school: Partial<InsertSchool>): Promise<School | undefined>;
-  
+
   getGrades(): Promise<Grade[]>;
   getGradeById(id: number): Promise<Grade | undefined>;
   createGrade(grade: InsertGrade): Promise<Grade>;
-  
+
   getMaterialCategories(): Promise<MaterialCategory[]>;
   createMaterialCategory(category: InsertMaterialCategory): Promise<MaterialCategory>;
-  
+
   getMaterialList(schoolId: number, gradeId: number, year: number): Promise<(MaterialList & { items: MaterialItem[] }) | undefined>;
   getMaterialListById(id: number): Promise<MaterialList | undefined>;
   createMaterialList(list: InsertMaterialList): Promise<MaterialList>;
   updateMaterialList(id: number, list: Partial<InsertMaterialList>): Promise<MaterialList | undefined>;
-  
+
   getMaterialItemsByListId(listId: number): Promise<MaterialItem[]>;
   createMaterialItem(item: InsertMaterialItem): Promise<MaterialItem>;
   updateMaterialItem(id: number, item: Partial<InsertMaterialItem>): Promise<MaterialItem | undefined>;
   deleteMaterialItem(id: number): Promise<void>;
-  
+
   createPurchaseEvent(event: InsertPurchaseEvent): Promise<PurchaseEvent>;
   createShareEvent(event: InsertShareEvent): Promise<ShareEvent>;
-  
+
   createInternalEvent(event: InsertInternalEvent): Promise<InternalEvent>;
   getInternalEvents(params: { eventType?: string; sessionId?: string; limit?: number }): Promise<InternalEvent[]>;
-  
+
   createNewListVersion(schoolId: number, gradeId: number, year: number): Promise<MaterialList>;
+  duplicateListToYear(listId: number, targetYear: number): Promise<MaterialList>;
   getListVersionHistory(schoolId: number, gradeId: number, year: number): Promise<MaterialList[]>;
-  
+
   getSubstitutesForItem(itemId: number): Promise<MaterialItem[]>;
   createSubstitutionRule(rule: InsertSubstitutionRule): Promise<SubstitutionRule>;
-  
+
   getSchoolUserByUserId(userId: string): Promise<SchoolUser | undefined>;
   getSchoolUsersBySchool(schoolId: number): Promise<SchoolUser[]>;
   createSchoolUser(user: InsertSchoolUser): Promise<SchoolUser>;
   getMaterialListsBySchool(schoolId: number, year: number): Promise<MaterialList[]>;
-  
+
   getMetrics(params: {
     schoolId?: number;
     gradeId?: number;
@@ -96,21 +97,21 @@ export interface IStorage {
     topItems: { itemName: string; count: number }[];
     purchasesBySchool: { schoolId: number; schoolName: string; count: number }[];
   }>;
-  
+
   getTopClickedItemsBySchool(limit?: number): Promise<{
     schoolId: number;
     schoolName: string;
     itemName: string;
     clicks: number;
   }[]>;
-  
+
   getTopClickedItemsByRegion(limit?: number): Promise<{
     state: string;
     city: string;
     itemName: string;
     clicks: number;
   }[]>;
-  
+
   getGradeEngagement(limit?: number): Promise<{
     gradeId: number;
     gradeName: string;
@@ -120,7 +121,7 @@ export interface IStorage {
     cartAdds: number;
     shares: number;
   }[]>;
-  
+
   getBrandsDashboard(): Promise<{
     totalDemand: number;
     topCategories: { categoryName: string; demand: number }[];
@@ -183,40 +184,42 @@ export class DbStorage implements IStorage {
 
     const cleanCep = cleanQuery.replace(/\D/g, "");
     const isCepSearch = cleanCep.length >= 5;
+    const isNameSearch = /[a-zA-ZÀ-ÿ]/.test(cleanQuery);
 
+    // Combined search: both name/city AND CEP-like patterns
     const conditions = [];
-    
-    if (isCepSearch) {
-      conditions.push(like(schools.cep, `${cleanCep}%`));
+
+    // CEP search
+    if (cleanCep.length >= 5) {
+      conditions.push(like(schools.cep, `${cleanCep.substring(0, 5)}%`));
     }
-    
-    if (cleanQuery.length >= 2 && !isCepSearch) {
+
+    // Name/City search (at least 2 characters)
+    if (cleanQuery.length >= 2) {
+      // Search in name
       conditions.push(ilike(schools.name, `%${cleanQuery}%`));
+      // Search in city
       conditions.push(ilike(schools.city, `%${cleanQuery}%`));
+      // Search in address
+      conditions.push(ilike(schools.address, `%${cleanQuery}%`));
+      // Search in region
+      conditions.push(ilike(schools.region, `%${cleanQuery}%`));
     }
 
     if (conditions.length === 0) return [];
 
-    if (isCepSearch) {
-      const cepPrefix = cleanCep.substring(0, 5);
-      const result = await db
-        .select()
-        .from(schools)
-        .where(
-          and(
-            eq(schools.isActive, true),
-            like(schools.cep, `${cepPrefix}%`)
-          )
-        )
-        .orderBy(
-          sql`CASE WHEN ${schools.cep} LIKE ${cleanCep + '%'} THEN 0 ELSE 1 END`,
-          schools.state,
-          schools.city,
-          schools.name
-        )
-        .limit(100);
-      return result;
-    }
+    // Build relevance ordering
+    // Priority: exact match > starts with > contains
+    const relevanceCase = sql`
+      CASE 
+        WHEN LOWER(${schools.name}) = LOWER(${cleanQuery}) THEN 0
+        WHEN LOWER(${schools.name}) LIKE LOWER(${cleanQuery + '%'}) THEN 1
+        WHEN LOWER(${schools.city}) = LOWER(${cleanQuery}) THEN 2
+        WHEN LOWER(${schools.city}) LIKE LOWER(${cleanQuery + '%'}) THEN 3
+        WHEN ${schools.cep} LIKE ${cleanCep + '%'} THEN 4
+        ELSE 5
+      END
+    `;
 
     const result = await db
       .select()
@@ -227,8 +230,8 @@ export class DbStorage implements IStorage {
           or(...conditions)
         )
       )
-      .orderBy(schools.state, schools.city, schools.name)
-      .limit(100);
+      .orderBy(relevanceCase, schools.state, schools.city, schools.name)
+      .limit(50);
 
     return result;
   }
@@ -443,6 +446,56 @@ export class DbStorage implements IStorage {
     return newList;
   }
 
+  async duplicateListToYear(listId: number, targetYear: number): Promise<MaterialList> {
+    const originalList = await this.getMaterialListById(listId);
+    if (!originalList) throw new Error("List not found");
+
+    const newListResult = await db
+      .insert(materialLists)
+      .values({
+        schoolId: originalList.schoolId,
+        gradeId: originalList.gradeId,
+        year: targetYear,
+        version: 1,
+        title: originalList.title ? `${originalList.title} (Cópia)` : null,
+        description: originalList.description,
+        isActive: false, // Start inactive
+        publishedAt: new Date(),
+      })
+      .returning();
+
+    const newList = newListResult[0];
+
+    const existingItems = await db
+      .select()
+      .from(materialItems)
+      .where(eq(materialItems.materialListId, listId));
+
+    if (existingItems.length > 0) {
+      await db.insert(materialItems).values(
+        existingItems.map(item => ({
+          materialListId: newList.id,
+          categoryId: item.categoryId,
+          name: item.name,
+          brand: item.brand,
+          description: item.description,
+          quantity: item.quantity,
+          unit: item.unit,
+          estimatedPrice: item.estimatedPrice,
+          affiliateLink: item.affiliateLink,
+          affiliatePartner: item.affiliatePartner,
+          order: item.order,
+          isOptional: item.isOptional,
+          isSubstitutable: item.isSubstitutable,
+          isAvailable: item.isAvailable,
+          metadata: item.metadata,
+        }))
+      );
+    }
+
+    return newList;
+  }
+
   async getListVersionHistory(schoolId: number, gradeId: number, year: number): Promise<MaterialList[]> {
     return await db
       .select()
@@ -471,7 +524,7 @@ export class DbStorage implements IStorage {
 
     if (rules.length > 0) {
       const allSubstitutes: MaterialItem[] = [];
-      
+
       for (const rule of rules) {
         const conditions = [
           eq(materialItems.categoryId, rule.categoryId),
@@ -576,7 +629,7 @@ export class DbStorage implements IStorage {
     purchasesBySchool: { schoolId: number; schoolName: string; count: number }[];
   }> {
     const conditions = [];
-    
+
     if (params.schoolId) {
       conditions.push(eq(purchaseEvents.schoolId, params.schoolId));
     }

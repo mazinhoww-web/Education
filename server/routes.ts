@@ -15,18 +15,43 @@ import {
   insertSchoolUserSchema,
 } from "@shared/schema";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
+import { getCachedSitemap, generateRobotsTxt } from "./sitemap";
+import { createStorageCache, getCacheHeaders } from "./cache";
+
+// Create cached storage layer
+const cachedStorage = createStorageCache(storage);
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
-  
+
   await setupAuth(app);
   registerAuthRoutes(app);
-  
+
+  // SEO Routes - sitemap.xml and robots.txt
+  app.get("/sitemap.xml", async (req, res) => {
+    try {
+      const sitemap = await getCachedSitemap();
+      res.set("Content-Type", "application/xml");
+      res.set(getCacheHeaders("dynamic"));
+      res.send(sitemap);
+    } catch (error) {
+      console.error("Error generating sitemap:", error);
+      res.status(500).send("Error generating sitemap");
+    }
+  });
+
+  app.get("/robots.txt", (req, res) => {
+    res.set("Content-Type", "text/plain");
+    res.set(getCacheHeaders("dynamic"));
+    res.send(generateRobotsTxt());
+  });
+
   app.get("/api/schools", async (req, res) => {
     try {
-      const schools = await storage.getSchools();
+      const schools = await cachedStorage.getSchools();
+      res.set(getCacheHeaders("dynamic"));
       res.json(schools);
     } catch (error) {
       console.error("Error fetching schools:", error);
@@ -41,7 +66,7 @@ export async function registerRoutes(
       if (!query || typeof query !== "string") {
         return res.status(400).json({ error: "Query parameter (q or cep) is required" });
       }
-      const schools = await storage.searchSchools(query);
+      const schools = await cachedStorage.searchSchools(query);
       res.json(schools);
     } catch (error) {
       console.error("Error searching schools:", error);
@@ -52,7 +77,7 @@ export async function registerRoutes(
   app.get("/api/schools/:slug", async (req, res) => {
     try {
       const { slug } = req.params;
-      const school = await storage.getSchoolBySlug(slug);
+      const school = await cachedStorage.getSchoolBySlug(slug);
       if (!school) {
         return res.status(404).json({ error: "School not found" });
       }
@@ -100,7 +125,8 @@ export async function registerRoutes(
 
   app.get("/api/grades", async (req, res) => {
     try {
-      const grades = await storage.getGrades();
+      const grades = await cachedStorage.getGrades();
+      res.set(getCacheHeaders("dynamic"));
       res.json(grades);
     } catch (error) {
       console.error("Error fetching grades:", error);
@@ -124,7 +150,8 @@ export async function registerRoutes(
 
   app.get("/api/categories", async (req, res) => {
     try {
-      const categories = await storage.getMaterialCategories();
+      const categories = await cachedStorage.getMaterialCategories();
+      res.set(getCacheHeaders("dynamic"));
       res.json(categories);
     } catch (error) {
       console.error("Error fetching categories:", error);
@@ -490,6 +517,38 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error updating list official status:", error);
       res.status(500).json({ error: "Failed to update list" });
+    }
+  });
+
+  app.post("/api/portal/lists/:listId/duplicate", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub;
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const schoolUser = await storage.getSchoolUserByUserId(userId);
+      if (!schoolUser || !["admin", "editor"].includes(schoolUser.role)) {
+        return res.status(403).json({ error: "Insufficient permissions" });
+      }
+
+      const listId = parseInt(req.params.listId);
+      const { targetYear } = req.body;
+
+      if (isNaN(listId) || !targetYear) {
+        return res.status(400).json({ error: "Invalid parameters" });
+      }
+
+      const list = await storage.getMaterialListById(listId);
+      if (!list || list.schoolId !== schoolUser.schoolId) {
+        return res.status(403).json({ error: "Access denied to this list" });
+      }
+
+      const newList = await storage.duplicateListToYear(listId, targetYear);
+      res.status(201).json(newList);
+    } catch (error) {
+      console.error("Error duplicating list:", error);
+      res.status(500).json({ error: "Failed to duplicate list" });
     }
   });
 

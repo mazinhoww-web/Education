@@ -1,7 +1,7 @@
 import { useParams } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect, useRef, useMemo } from "react";
-import { Share2, ShoppingCart, ArrowLeft, Download, Copy, Check, CheckCircle, Plus, CheckSquare, Square } from "lucide-react";
+import { Share2, ShoppingCart, ArrowLeft, Download, Copy, Check, CheckCircle, Plus, CheckSquare, Square, ChevronDown, ChevronUp } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Link } from "wouter";
@@ -13,6 +13,8 @@ import { useEventTracker } from "@/hooks/use-event-tracker";
 import { useCart } from "@/hooks/use-cart";
 import { useOwnedItems } from "@/hooks/use-owned-items";
 import { CartDrawer } from "@/components/cart-drawer";
+import { PriceComparison } from "@/components/price-comparison";
+import { AiSubstitution } from "@/components/ai-substitution";
 
 type School = {
   id: number;
@@ -63,6 +65,7 @@ export default function School() {
   const { slug } = useParams();
   const [selectedGrade, setSelectedGrade] = useState<string>("");
   const [copied, setCopied] = useState(false);
+  const [expandedItems, setExpandedItems] = useState<number[]>([]);
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { trackSchoolView, trackListView, trackBuyClick, trackShare, trackCartAdd } = useEventTracker();
@@ -118,9 +121,9 @@ export default function School() {
 
   const groupedItems = useMemo(() => {
     if (!materialList?.items) return [];
-    
+
     const categoryMap = new Map<number | null, { category: Category | null; items: MaterialItem[] }>();
-    
+
     for (const item of materialList.items) {
       const catId = item.categoryId;
       if (!categoryMap.has(catId)) {
@@ -209,6 +212,22 @@ export default function School() {
     });
   };
 
+  const toggleExpand = (itemId: number) => {
+    setExpandedItems(prev =>
+      prev.includes(itemId)
+        ? prev.filter(id => id !== itemId)
+        : [...prev, itemId]
+    );
+  };
+
+  const handleAiApply = (newItem: any) => {
+    toast({
+      title: "Sugestão aplicada!",
+      description: `O item foi atualizado para ${newItem.name}.`,
+    });
+    // In a real app, this would update local state or call a mutation
+  };
+
   const totalEstimated = materialList?.items.reduce((sum, item) => {
     const price = parseFloat(item.estimatedPrice || "0");
     return sum + (price * item.quantity);
@@ -224,7 +243,7 @@ export default function School() {
               Voltar
             </Button>
           </Link>
-          
+
           {school && (
             <div className="mb-6">
               <h1 className="text-3xl font-bold mb-2">{school.name}</h1>
@@ -266,8 +285,8 @@ export default function School() {
                       <div className="flex items-center gap-2 mb-1">
                         <CardTitle>{materialList.title || "Lista de Materiais"}</CardTitle>
                         {materialList.isOfficial && (
-                          <Badge 
-                            className="bg-green-600 hover:bg-green-700" 
+                          <Badge
+                            className="bg-green-600 hover:bg-green-700"
                             data-testid="badge-official-list"
                           >
                             <CheckCircle className="w-3 h-3 mr-1" />
@@ -279,10 +298,10 @@ export default function School() {
                         {materialList.description || `Ano letivo ${materialList.year}`}
                       </CardDescription>
                     </div>
-                    <Button 
-                      data-testid="button-share" 
-                      variant={copied ? "default" : "outline"} 
-                      size="sm" 
+                    <Button
+                      data-testid="button-share"
+                      variant={copied ? "default" : "outline"}
+                      size="sm"
                       onClick={handleShare}
                       className={copied ? "bg-green-600 hover:bg-green-600 text-white" : ""}
                     >
@@ -304,11 +323,12 @@ export default function School() {
                         <div className="space-y-3">
                           {group.items.map((item) => {
                             const owned = isOwned(item.id);
+                            const isExpanded = expandedItems.includes(item.id);
                             return (
-                              <div 
-                                key={item.id} 
+                              <div
+                                key={item.id}
                                 data-testid={`item-${item.id}`}
-                                className={`p-3 rounded-lg border ${owned ? 'bg-muted/50 opacity-60' : 'bg-white'}`}
+                                className={`p-3 rounded-lg border transition-all duration-300 ${owned ? 'bg-muted/50 opacity-60' : 'bg-white hover:shadow-md'}`}
                               >
                                 <div className="flex items-start justify-between gap-4">
                                   <div className="flex items-start gap-3 flex-1">
@@ -339,16 +359,46 @@ export default function School() {
                                       {item.description && (
                                         <p className="text-sm text-muted-foreground mb-1">{item.description}</p>
                                       )}
-                                      <div className="flex items-center gap-4 text-sm">
+                                      <div className="flex items-center gap-4 text-sm mt-2">
                                         <span className="text-muted-foreground">
                                           Qtd: {item.quantity} {item.unit || "un"}
                                         </span>
                                         {item.estimatedPrice && (
-                                          <span className="font-semibold text-primary">
-                                            R$ {parseFloat(item.estimatedPrice).toFixed(2)}
-                                          </span>
+                                          <div className="flex items-center gap-2">
+                                            <span className="font-semibold text-primary">
+                                              R$ {parseFloat(item.estimatedPrice).toFixed(2)}
+                                            </span>
+                                            <Button
+                                              variant="ghost"
+                                              size="sm"
+                                              className="h-6 px-2 text-xs text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                                              onClick={() => toggleExpand(item.id)}
+                                            >
+                                              {isExpanded ? (
+                                                <>Ocultar Comparação <ChevronUp className="w-3 h-3 ml-1" /></>
+                                              ) : (
+                                                <>Comparar Preços <ChevronDown className="w-3 h-3 ml-1" /></>
+                                              )}
+                                            </Button>
+                                          </div>
                                         )}
                                       </div>
+
+                                      {/* AI & Comparative Features */}
+                                      {!owned && (
+                                        <div className="mt-2">
+                                          <AiSubstitution item={item} onApply={handleAiApply} />
+
+                                          {isExpanded && item.estimatedPrice && (
+                                            <div className="mt-3 animate-in fade-in slide-in-from-top-2">
+                                              <PriceComparison
+                                                itemName={item.name}
+                                                basePrice={parseFloat(item.estimatedPrice)}
+                                              />
+                                            </div>
+                                          )}
+                                        </div>
+                                      )}
                                     </div>
                                   </div>
                                   {!owned && (
@@ -405,40 +455,58 @@ export default function School() {
 
           <div>
             {materialList && (
-              <Card className="sticky top-6">
-                <CardHeader>
-                  <CardTitle>Resumo</CardTitle>
+              <Card className="sticky top-6 border-l-4 border-l-primary shadow-lg">
+                <CardHeader className="bg-muted/20">
+                  <CardTitle className="text-xl">Resumo do Investimento</CardTitle>
+                  <CardDescription>Estimativa para itens não adquiridos</CardDescription>
                 </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="flex justify-between items-center">
+                <CardContent className="space-y-4 pt-4">
+                  <div className="flex justify-between items-center text-sm">
                     <span className="text-muted-foreground">Total de itens:</span>
-                    <span className="font-semibold">{materialList.items.length}</span>
+                    <span className="font-medium">{materialList.items.length}</span>
                   </div>
-                  <div className="flex justify-between items-center">
+                  <div className="flex justify-between items-center text-sm">
                     <span className="text-muted-foreground">Itens que já tenho:</span>
-                    <span className="font-semibold text-green-600">
+                    <span className="font-medium text-green-600">
                       {materialList.items.filter(i => isOwned(i.id)).length}
-                    </span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-muted-foreground">Faltam comprar:</span>
-                    <span className="font-semibold">
-                      {materialList.items.filter(i => !isOwned(i.id)).length}
                     </span>
                   </div>
                   <Separator />
                   <div className="flex justify-between items-center">
-                    <span className="font-semibold">Valor restante:</span>
-                    <span className="text-xl font-bold text-primary">
+                    <span className="font-bold text-lg">Total Estimado:</span>
+                    <span className="text-2xl font-bold text-green-700">
                       R$ {materialList.items
                         .filter(i => !isOwned(i.id))
                         .reduce((sum, item) => sum + (parseFloat(item.estimatedPrice || "0") * item.quantity), 0)
                         .toFixed(2)}
                     </span>
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    * Valores aproximados, podem variar conforme o fornecedor
+                  <p className="text-xs text-muted-foreground text-center">
+                    * Valores podem variar por região e loja
                   </p>
+
+                  <div className="space-y-2 pt-2">
+                    <Button
+                      className="w-full bg-green-600 hover:bg-green-700 text-lg py-6"
+                      onClick={() => {
+                        const itemsToAdd = materialList.items.filter(i => !isOwned(i.id) && !isInCart(i.id));
+                        if (itemsToAdd.length === 0) {
+                          toast({ title: "Tudo pronto", description: "Todos os itens faltantes já estão no carrinho ou marcados." });
+                          return;
+                        }
+                        itemsToAdd.forEach(item => {
+                          handleAddToCart(item);
+                        });
+                        toast({ title: "Adicionados", description: `${itemsToAdd.length} itens foram para o carrinho.` });
+                      }}
+                    >
+                      <ShoppingCart className="w-5 h-5 mr-2" />
+                      Comprar Lista Completa
+                    </Button>
+                    <p className="text-xs text-center text-muted-foreground">
+                      Pague em até 10x sem juros nos parceiros
+                    </p>
+                  </div>
                 </CardContent>
               </Card>
             )}
